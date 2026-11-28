@@ -1,8 +1,8 @@
 // Общие кусочки интерфейса: шапка, строка поиска, обложки, нижняя шторка, пустой список
 
-import type { ReactNode } from 'react';
+import { Children, isValidElement, useEffect, useState, type ReactNode } from 'react';
 import {
-  Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions,
+  Image, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions,
   type StyleProp, type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -106,24 +106,42 @@ export function SectionLabel({ children, style }: { children: ReactNode; style?:
 }
 
 // ── Нижняя шторка (модальное окно) ──
+// Кнопки «Отмена / Сохранить» вынимаются из прокрутки и всегда стоят внизу шторки,
+// чтобы клавиатура их не закрывала; поля над ними прокручиваются.
 export function Sheet({ visible, onClose, title, children, scroll = true }: {
   visible: boolean; onClose: () => void; title?: string; children: ReactNode; scroll?: boolean;
 }) {
   const insets = useSafeAreaInsets();
   const t = useTheme();
-  const Body = scroll ? ScrollView : View;
+  const kb = useKeyboardShown();
+  const all = Children.toArray(children);
+  const footer = all.filter((c) => isValidElement(c) && c.type === Buttons);
+  const body = all.filter((c) => !(isValidElement(c) && c.type === Buttons));
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <Pressable style={styles.backdrop} onPress={onClose} />
-        <View style={[styles.sheet, { backgroundColor: t.hasImage ? 'rgba(20,20,20,0.97)' : t.bg2, paddingBottom: insets.bottom + 12 }]}>
+        <View style={[styles.sheet, { backgroundColor: t.hasImage ? 'rgba(20,20,20,0.97)' : t.bg2, paddingBottom: kb ? 10 : insets.bottom + 12 }]}>
           <View style={styles.drag} />
           {title ? <Text style={styles.sheetTitle} numberOfLines={2}>{title}</Text> : null}
-          <Body keyboardShouldPersistTaps="handled">{children}</Body>
+          {scroll
+            ? <ScrollView style={styles.sheetBody} keyboardShouldPersistTaps="handled">{body}</ScrollView>
+            : <View style={styles.sheetBody}>{body}</View>}
+          {footer.length ? <View style={styles.sheetFooter}>{footer}</View> : null}
         </View>
       </KeyboardAvoidingView>
     </Modal>
   );
+}
+
+function useKeyboardShown() {
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const a = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', () => setShown(true));
+    const b = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setShown(false));
+    return () => { a.remove(); b.remove(); };
+  }, []);
+  return shown;
 }
 
 export function Field({ label, children }: { label: string; children: ReactNode }) {
@@ -174,6 +192,8 @@ export const styles = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.72)' },
   sheet: { borderTopLeftRadius: 20, borderTopRightRadius: 20, maxHeight: '92%' },
   drag: { width: 36, height: 4, borderRadius: 2, backgroundColor: C.bg4, alignSelf: 'center', marginTop: 10, marginBottom: 16 },
+  sheetBody: { flexShrink: 1 },
+  sheetFooter: { paddingTop: 4 },
   sheetTitle: { color: C.text, fontSize: 18, fontWeight: '700', paddingHorizontal: 20, paddingBottom: 16 },
 
   fg: { paddingHorizontal: 20, paddingBottom: 14 },
