@@ -108,5 +108,6 @@ export function exportForApp() {
     playlists: state.playlists,
     songs: state.songs,
     favs: state.favs,
+    bg: load(KEYS.bg, null),
   }));
 }
