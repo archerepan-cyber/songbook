@@ -1,6 +1,7 @@
 // Экран «Настройки»: фон приложения
 
-import { KEYS } from '../state.js';
+import { KEYS, state } from '../state.js';
+import { copyText } from '../services/clipboard.js';
 import { $, esc } from '../utils/dom.js';
 import { load, save, remove } from '../utils/storage.js';
 import { lighten } from '../utils/color.js';
@@ -98,4 +99,14 @@ export function initSettings() {
   if (saved.overlay) applyOverlay(saved.overlay);
   if (saved.type === 'color') setBgColor(saved.value);
   else if (saved.type === 'image') setBgImage(saved.value, saved.overlay);
+}
+
+/** Копирует все данные в буфер обмена — для импорта в мобильное приложение. */
+export function exportForApp() {
+  copyText(JSON.stringify({
+    version: 1,
+    playlists: state.playlists,
+    songs: state.songs,
+    favs: state.favs,
+  }));
 }

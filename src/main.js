@@ -19,7 +19,7 @@ import {
   initSearch, runSearch, clearSearch, searchFromHistory, deleteHistoryItem, clearHistory,
   previewFound, addFound, createPlaylistForFound,
 } from './pages/search.js';
-import { initSettings, setBgColor, resetBg, pickBgImage, changeOverlay } from './pages/settings.js';
+import { initSettings, setBgColor, resetBg, pickBgImage, changeOverlay, exportForApp } from './pages/settings.js';
 
 import { openAddChoice, choice, openSongModal, openEditPlaylist, saveModal, closeModal, pickPlaylistImage } from './components/songModal.js';
 import { openAssign, assignToPlaylist, editAssigned, deleteAssigned, deleteWithConfirm } from './components/assignSheet.js';
@@ -82,6 +82,7 @@ const ACTIONS = {
   // настройки
   setBgColor: (el) => setBgColor(el.dataset.color),
   resetBg,
+  exportForApp,
 };
 
 // Ввод текста и выбор файлов/цвета
