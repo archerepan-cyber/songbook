@@ -2,7 +2,7 @@
 // Строки бывают разной высоты (описание переносится на 2–3 строки),
 // поэтому каждая строка сообщает свою высоту, и место считается по ним.
 
-import { useLayoutEffect, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
@@ -49,9 +49,13 @@ export function ReorderList<T>({ items, keyOf, renderRow, onReorder }: Props<T>)
     onReorder(next);
   };
 
+  // Высоты копим здесь: строки присылают их почти одновременно,
+  // и если каждый раз читать общее значение, прошлые записи теряются.
+  const known = useRef<Record<string, number>>({});
   const setHeight = (id: string, h: number) => {
-    if (heights.value[id] === h) return;
-    heights.value = { ...heights.value, [id]: h };
+    if (known.current[id] === h) return;
+    known.current = { ...known.current, [id]: h };
+    heights.value = known.current;
   };
 
   const sh: Shared = { from, to, dy, order, heights };
