@@ -1,0 +1,66 @@
+// Навигация: какой экран открыт и куда вести кнопку «назад».
+// Устроено как на сайте: 4 вкладки + экран плейлиста + экран песни.
+
+import { useSyncExternalStore } from 'react';
+import type { FoundSong } from '../types';
+
+export type Tab = 'pl' | 'rep' | 'inet' | 'settings';
+export type Screen = Tab | 'songs' | 'detail';
+export const TABS: Tab[] = ['pl', 'rep', 'inet', 'settings'];
+
+type NavState = {
+  screen: Screen;
+  playlistId: string | null;   // открытый плейлист (экран 'songs')
+  songId: string | null;       // открытая песня (экран 'detail')
+  preview: FoundSong | null;   // предпросмотр найденной песни
+  detailReturn: Screen;        // куда вернуться из песни
+};
+
+let nav: NavState = { screen: 'pl', playlistId: null, songId: null, preview: null, detailReturn: 'rep' };
+const listeners = new Set<() => void>();
+const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
+function set(patch: Partial<NavState>) { nav = { ...nav, ...patch }; listeners.forEach((l) => l()); }
+
+export const useNav = () => useSyncExternalStore(subscribe, () => nav);
+export const getNav = () => nav;
+
+/** Какая вкладка подсвечена внизу. */
+export const tabOf = (s: Screen): Tab => (s === 'songs' ? 'pl' : s === 'detail' ? 'pl' : s);
+
+export function openTab(tab: Tab) {
+  set({ screen: tab, playlistId: null, songId: null, preview: null });
+}
+
+export function openPlaylist(id: string) {
+  set({ screen: 'songs', playlistId: id });
+}
+
+export function openSong(id: string) {
+  set({ screen: 'detail', songId: id, preview: null, detailReturn: nav.screen === 'detail' ? nav.detailReturn : nav.screen });
+}
+
+export function openPreview(found: FoundSong) {
+  set({ screen: 'detail', songId: null, preview: found, detailReturn: 'inet' });
+}
+
+export const canGoBack = () => nav.screen === 'detail' || nav.screen === 'songs';
+
+export function goBack() {
+  if (nav.screen === 'detail') {
+    const to = nav.preview ? 'inet' : nav.detailReturn;
+    set({ screen: to, songId: null, preview: null, playlistId: to === 'songs' ? nav.playlistId : null });
+  } else if (nav.screen === 'songs') {
+    set({ screen: 'pl', playlistId: null });
+  }
+}
+
+/** Свайп влево/вправо между вкладками (как на сайте). */
+export function swipe(direction: 'left' | 'right') {
+  const idx = TABS.indexOf(nav.screen as Tab);
+  if (direction === 'right') {
+    if (canGoBack()) goBack();
+    else if (idx > 0) openTab(TABS[idx - 1]);
+  } else if (!canGoBack() && idx >= 0 && idx < TABS.length - 1) {
+    openTab(TABS[idx + 1]);
+  }
+}

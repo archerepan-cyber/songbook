@@ -1,0 +1,185 @@
+// Общие кусочки интерфейса: шапка, строка поиска, обложки, нижняя шторка, пустой список
+
+import type { ReactNode } from 'react';
+import {
+  Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
+  type StyleProp, type ViewStyle,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+
+import type { Playlist, Song } from '../types';
+import { C, useTheme } from './theme';
+
+// ── Шапка экрана: большой заголовок + кнопка справа ──
+export function Header({ title, right, children }: { title: string; right?: ReactNode; children?: ReactNode }) {
+  const insets = useSafeAreaInsets();
+  return (
+    <View style={[styles.ph, { paddingTop: insets.top + 14 }]}>
+      <View style={styles.phRow}>
+        <Text style={styles.phTitle} numberOfLines={1}>{title}</Text>
+        {right}
+      </View>
+      {children}
+    </View>
+  );
+}
+
+export function AddButton({ onPress }: { onPress: () => void }) {
+  return (
+    <Pressable style={({ pressed }) => [styles.addBtn, pressed && { opacity: 0.75 }]} onPress={onPress}>
+      <Text style={styles.addTxt}>＋ Add</Text>
+    </Pressable>
+  );
+}
+
+export function IconBtn({ name, onPress, color = C.text3, size = 20, style }: {
+  name: keyof typeof Ionicons.glyphMap; onPress: () => void; color?: string; size?: number; style?: StyleProp<ViewStyle>;
+}) {
+  return (
+    <Pressable hitSlop={8} onPress={onPress} style={({ pressed }) => [styles.iconBtn, style, pressed && { opacity: 0.5 }]}>
+      <Ionicons name={name} size={size} color={color} />
+    </Pressable>
+  );
+}
+
+// ── Строка поиска ──
+export function SearchBar(props: {
+  value: string; onChangeText: (t: string) => void; placeholder?: string;
+  onSubmit?: () => void; style?: StyleProp<ViewStyle>; clearable?: boolean; onFocus?: () => void;
+}) {
+  const t = useTheme();
+  return (
+    <View style={[styles.sbar, { backgroundColor: t.bg3 }, props.style]}>
+      <Ionicons name="search" size={16} color={C.text3} />
+      <TextInput
+        value={props.value}
+        onChangeText={props.onChangeText}
+        placeholder={props.placeholder || 'Поиск'}
+        placeholderTextColor={C.text3}
+        style={styles.sbarInput}
+        returnKeyType="search"
+        onSubmitEditing={props.onSubmit}
+        onFocus={props.onFocus}
+        autoCorrect={false}
+        clearButtonMode={props.clearable === false ? 'never' : 'while-editing'}
+      />
+    </View>
+  );
+}
+
+// ── Обложки ──
+export function PlaylistCover({ pl, size = 62, radius = 10 }: { pl: Playlist; size?: number; radius?: number }) {
+  if (pl.img) return <Image source={{ uri: pl.img }} style={{ width: size, height: size, borderRadius: radius }} />;
+  return (
+    <View style={[styles.cover, { width: size, height: size, borderRadius: radius, backgroundColor: pl.color }]}>
+      <Text style={{ fontSize: size * 0.45 }}>{pl.emoji || '🎵'}</Text>
+    </View>
+  );
+}
+
+/** Своя обложка → обложка плейлиста → иконка инструмента на цвете плейлиста. */
+export function SongCover({ song, pl, size = 52 }: { song: Song; pl?: Playlist; size?: number }) {
+  const uri = song.cover || pl?.img;
+  if (uri) return <Image source={{ uri }} style={{ width: size, height: size, borderRadius: 8 }} />;
+  return (
+    <View style={[styles.cover, { width: size, height: size, borderRadius: 8, backgroundColor: pl?.color || '#3a3a3c' }]}>
+      <Text style={{ fontSize: size * 0.45 }}>{song.instr === 'Piano' ? '🎹' : '🎸'}</Text>
+    </View>
+  );
+}
+
+export function Empty({ icon, text }: { icon: string; text: string }) {
+  return (
+    <View style={styles.empty}>
+      <Text style={styles.emptyIcon}>{icon}</Text>
+      <Text style={styles.emptyText}>{text}</Text>
+    </View>
+  );
+}
+
+export function SectionLabel({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  return <View style={style}><Text style={styles.sectionLabel}>{children}</Text></View>;
+}
+
+// ── Нижняя шторка (модальное окно) ──
+export function Sheet({ visible, onClose, title, children, scroll = true }: {
+  visible: boolean; onClose: () => void; title?: string; children: ReactNode; scroll?: boolean;
+}) {
+  const insets = useSafeAreaInsets();
+  const t = useTheme();
+  const Body = scroll ? ScrollView : View;
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <Pressable style={styles.backdrop} onPress={onClose} />
+        <View style={[styles.sheet, { backgroundColor: t.hasImage ? 'rgba(20,20,20,0.97)' : t.bg2, paddingBottom: insets.bottom + 12 }]}>
+          <View style={styles.drag} />
+          {title ? <Text style={styles.sheetTitle} numberOfLines={2}>{title}</Text> : null}
+          <Body keyboardShouldPersistTaps="handled">{children}</Body>
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
+export function Field({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <View style={styles.fg}>
+      <Text style={styles.fl}>{label}</Text>
+      {children}
+    </View>
+  );
+}
+
+export function Input(props: React.ComponentProps<typeof TextInput>) {
+  const t = useTheme();
+  return <TextInput placeholderTextColor={C.text3} {...props} style={[styles.fi, { backgroundColor: t.bg3 }, props.multiline && styles.fiMulti, props.style]} />;
+}
+
+export function Buttons({ onCancel, onSave, saveLabel = 'Сохранить', disabled }: {
+  onCancel: () => void; onSave: () => void; saveLabel?: string; disabled?: boolean;
+}) {
+  const t = useTheme();
+  return (
+    <View style={styles.actions}>
+      <Pressable style={[styles.btnC, { backgroundColor: t.bg3 }]} onPress={onCancel}><Text style={styles.btnCTxt}>Отмена</Text></Pressable>
+      <Pressable style={({ pressed }) => [styles.btnS, (pressed || disabled) && { opacity: 0.6 }]} onPress={onSave} disabled={disabled}>
+        <Text style={styles.btnSTxt}>{saveLabel}</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+export const styles = StyleSheet.create({
+  ph: { paddingHorizontal: 20, paddingBottom: 10 },
+  phRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
+  phTitle: { flex: 1, color: C.text, fontSize: 32, fontWeight: '700', letterSpacing: -0.5, marginRight: 10 },
+  addBtn: { backgroundColor: C.accent, borderRadius: 20, paddingVertical: 8, paddingHorizontal: 16 },
+  addTxt: { color: '#fff', fontSize: 15, fontWeight: '600' },
+  iconBtn: { padding: 6 },
+
+  sbar: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 12, paddingHorizontal: 13, height: 40 },
+  sbarInput: { flex: 1, color: C.text, fontSize: 16, paddingVertical: 0 },
+
+  cover: { alignItems: 'center', justifyContent: 'center' },
+  empty: { alignItems: 'center', paddingVertical: 60, paddingHorizontal: 24 },
+  emptyIcon: { fontSize: 52, marginBottom: 12 },
+  emptyText: { color: C.text3, fontSize: 15, textAlign: 'center' },
+  sectionLabel: { color: C.text3, fontSize: 12, fontWeight: '600', letterSpacing: 0.8, textTransform: 'uppercase' },
+
+  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.72)' },
+  sheet: { borderTopLeftRadius: 20, borderTopRightRadius: 20, maxHeight: '92%' },
+  drag: { width: 36, height: 4, borderRadius: 2, backgroundColor: C.bg4, alignSelf: 'center', marginTop: 10, marginBottom: 16 },
+  sheetTitle: { color: C.text, fontSize: 18, fontWeight: '700', paddingHorizontal: 20, paddingBottom: 16 },
+
+  fg: { paddingHorizontal: 20, paddingBottom: 14 },
+  fl: { color: C.text3, fontSize: 12, fontWeight: '600', letterSpacing: 0.5, textTransform: 'uppercase', marginBottom: 6 },
+  fi: { borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 16, color: C.text },
+  fiMulti: { minHeight: 140, textAlignVertical: 'top', lineHeight: 24 },
+  actions: { flexDirection: 'row', gap: 10, paddingHorizontal: 20, paddingTop: 8 },
+  btnC: { flex: 1, padding: 14, borderRadius: 14, alignItems: 'center' },
+  btnCTxt: { color: C.text2, fontSize: 15, fontWeight: '600' },
+  btnS: { flex: 2, padding: 14, borderRadius: 14, alignItems: 'center', backgroundColor: C.accent },
+  btnSTxt: { color: '#fff', fontSize: 15, fontWeight: '700' },
+});

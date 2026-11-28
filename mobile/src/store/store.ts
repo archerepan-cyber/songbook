@@ -1,0 +1,204 @@
+// Все данные приложения и операции над ними.
+// Экраны не меняют данные напрямую — только через функции отсюда,
+// а сохранение в память телефона происходит само.
+
+import { useSyncExternalStore } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+import type { AppState, Playlist, Prefs, Song } from '../types';
+import { DEFAULT_STATE, FAV_ID, FAV_NAME } from '../data/defaults';
+import { newId } from '../utils/misc';
+
+const STORAGE_KEY = 'songbook_state_v1';
+
+let state: AppState = DEFAULT_STATE;
+let loaded = false;
+const listeners = new Set<() => void>();
+
+function emit() { listeners.forEach((l) => l()); }
+const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
+
+/** Весь стейт. Компонент перерисуется при любом изменении данных. */
+export function useAppState(): AppState {
+  return useSyncExternalStore(subscribe, () => state);
+}
+export const useLoaded = () => useSyncExternalStore(subscribe, () => loaded);
+export const getState = () => state;
+
+// ── Сохранение (с задержкой, чтобы не писать на каждую букву) ──
+let saveTimer: ReturnType<typeof setTimeout> | null = null;
+function set(next: Partial<AppState>) {
+  state = { ...state, ...next };
+  emit();
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(state)).catch(() => {});
+  }, 300);
+}
+
+export async function loadState() {
+  try {
+    const raw = await AsyncStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const saved = JSON.parse(raw) as Partial<AppState>;
+      state = { ...DEFAULT_STATE, ...saved, prefs: { ...DEFAULT_STATE.prefs, ...(saved.prefs || {}) } };
+    }
+  } catch {}
+  loaded = true;
+  emit();
+}
+
+// ── Чтение ──
+export const getSong = (id: string) => state.songs.find((s) => s.id === id);
+export const getPlaylist = (id: string | null | undefined) => (id ? state.playlists.find((p) => p.id === id) : undefined);
+export const isFavPlaylist = (pl?: Playlist | null) => !!pl && pl.id === FAV_ID;
+
+export function playlistSongs(s: AppState, pl: Playlist | undefined): Song[] {
+  if (!pl) return [];
+  if (pl.id === FAV_ID) return s.favs.map((id) => s.songs.find((x) => x.id === id)).filter(Boolean) as Song[];
+  return s.songs.filter((x) => x.playlistId === pl.id);
+}
+export const looseSongs = (s: AppState) => s.songs.filter((x) => !x.playlistId);
+export const songPlaylist = (s: AppState, song: Song) => s.playlists.find((p) => p.id === song.playlistId);
+
+// ── Песни ──
+export function addSong(data: Partial<Song>, playlistId = ''): Song {
+  const song: Song = {
+    id: newId('s'), title: '', artist: '', key: '', instr: 'Guitar', lyrics: '', cover: '', playlistId: '',
+    ...data,
+  };
+  set({ songs: [song, ...state.songs] });
+  if (playlistId) moveSongToPlaylist(song.id, playlistId);
+  return song;
+}
+
+export function updateSong(id: string, patch: Partial<Song>) {
+  set({ songs: state.songs.map((s) => (s.id === id ? { ...s, ...patch } : s)) });
+}
+
+export function deleteSong(id: string) {
+  set({ songs: state.songs.filter((s) => s.id !== id), favs: state.favs.filter((f) => f !== id) });
+}
+
+/** Перенос в плейлист. «Избранное» — просто добавляет в избранное, основной плейлист не меняется. */
+export function moveSongToPlaylist(songId: string, playlistId: string) {
+  if (playlistId === FAV_ID) {
+    if (!state.favs.includes(songId)) set({ favs: [songId, ...state.favs] });
+    return;
+  }
+  updateSong(songId, { playlistId: getPlaylist(playlistId) ? playlistId : '' });
+}
+
+/** Возвращает true, если песня теперь в избранном. */
+export function toggleFav(songId: string): boolean {
+  if (state.favs.includes(songId)) {
+    set({ favs: state.favs.filter((f) => f !== songId) });
+    return false;
+  }
+  ensureFavPlaylist();
+  set({ favs: [songId, ...state.favs] });
+  return true;
+}
+
+function ensureFavPlaylist() {
+  if (getPlaylist(FAV_ID)) return;
+  set({ playlists: [{ id: FAV_ID, name: FAV_NAME, desc: 'Любимые песни', emoji: '❤️', color: '#e8375a', img: '' }, ...state.playlists] });
+}
+
+// ── Плейлисты ──
+export function addPlaylist(data: { name: string; desc?: string; img?: string }): Playlist {
+  const pl: Playlist = { id: newId('p'), name: data.name, desc: data.desc || '', emoji: '🎵', color: '#636366', img: data.img || '' };
+  set({ playlists: [...state.playlists, pl] });
+  return pl;
+}
+
+export function updatePlaylist(id: string, patch: Partial<Playlist>) {
+  set({ playlists: state.playlists.map((p) => (p.id === id ? { ...p, ...patch } : p)) });
+}
+
+/** Песни удалённого плейлиста попадают в «Песни без плейлиста». */
+export function deletePlaylist(id: string) {
+  if (id === FAV_ID) set({ favs: [] });
+  else set({ songs: state.songs.map((s) => (s.playlistId === id ? { ...s, playlistId: '' } : s)) });
+  set({ playlists: state.playlists.filter((p) => p.id !== id) });
+}
+
+// ── Порядок ──
+export function reorderPlaylists(ids: string[]) {
+  const sorted = ids.map((id) => getPlaylist(id)).filter(Boolean) as Playlist[];
+  set({ playlists: [...sorted, ...state.playlists.filter((p) => !ids.includes(p.id))] });
+}
+
+/** Меняет порядок части песен, остальные остаются на своих местах в общем репертуаре. */
+export function reorderSongs(ids: string[], playlistId: string | null) {
+  if (playlistId === FAV_ID) { set({ favs: ids }); return; }
+  const idSet = new Set(ids);
+  const ordered = ids.map((id) => getSong(id)).filter(Boolean) as Song[];
+  let k = 0;
+  set({ songs: state.songs.map((s) => (idSet.has(s.id) ? ordered[k++] : s)) });
+}
+
+// ── Настройки и история поиска ──
+export function setPrefs(patch: Partial<Prefs>) {
+  set({ prefs: { ...state.prefs, ...patch } });
+}
+
+export function pushHistory(q: string) {
+  set({ history: [q, ...state.history.filter((h) => h !== q)].slice(0, 10) });
+}
+export const removeHistory = (q: string) => set({ history: state.history.filter((h) => h !== q) });
+export const clearHistory = () => set({ history: [] });
+
+// ── Перенос данных с сайта ──
+type WebSong = { id: string; title?: string; artist?: string; key?: string; instr?: string; lyrics?: string; cover?: string; playlist?: string };
+type WebPlaylist = { id: string; name: string; desc?: string; emoji?: string; color?: string; img?: string };
+
+/**
+ * Принимает JSON, скопированный кнопкой «Перенести в приложение» на сайте
+ * (или сырые ключи sb_s_v6 / sb_p_v6 / sb_f_v6). Заменяет данные в приложении.
+ */
+export function importFromWeb(json: string): { songs: number; playlists: number } {
+  const data = JSON.parse(json);
+  const webSongs: WebSong[] = data.songs || data.sb_s_v6;
+  const webPls: WebPlaylist[] = data.playlists || data.sb_p_v6;
+  const webFavs: string[] = data.favs || data.sb_f_v6 || [];
+  if (!Array.isArray(webSongs) || !Array.isArray(webPls)) throw new Error('Не похоже на данные сборника');
+
+  const playlists: Playlist[] = webPls.map((p) => ({
+    id: String(p.id), name: String(p.name || 'Без названия'), desc: p.desc || '',
+    emoji: p.emoji || '🎵', color: p.color || '#636366', img: p.img || '',
+  }));
+  const favPl = playlists.find((p) => p.id === FAV_ID);
+  const byName = new Map(playlists.filter((p) => p.id !== FAV_ID).map((p) => [p.name, p.id]));
+
+  const favs = new Set(webFavs.map(String));
+  const songs: Song[] = [];
+  for (const s of webSongs) {
+    const id = String(s.id);
+    if (id.startsWith('__fav__') || id === '__preview__') continue; // старые копии избранного
+    if (favPl && s.playlist === favPl.name) favs.add(id);
+    songs.push({
+      id, title: s.title || 'Без названия', artist: s.artist || '', key: s.key || '',
+      instr: s.instr === 'Piano' || s.instr === 'Both' ? s.instr : 'Guitar',
+      lyrics: s.lyrics || '', cover: s.cover || '',
+      playlistId: (s.playlist && byName.get(s.playlist)) || '',
+    });
+  }
+  const favList = [...favs].filter((id) => songs.some((s) => s.id === id));
+  if (favList.length && !favPl) {
+    playlists.unshift({ id: FAV_ID, name: FAV_NAME, desc: 'Любимые песни', emoji: '❤️', color: '#e8375a', img: '' });
+  }
+  set({ songs, playlists, favs: favList });
+  return { songs: songs.length, playlists: playlists.length };
+}
+
+/** Резервная копия всех песен и плейлистов в формате сайта. */
+export function exportData(): string {
+  const plName = new Map(state.playlists.map((p) => [p.id, p.name]));
+  return JSON.stringify({
+    version: 1,
+    playlists: state.playlists,
+    songs: state.songs.map(({ playlistId, ...s }) => ({ ...s, playlist: plName.get(playlistId) || '' })),
+    favs: state.favs,
+  });
+}

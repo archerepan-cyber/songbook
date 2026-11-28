@@ -1,0 +1,369 @@
+// Экран песни: панель аккордов, текст, суфлёр, зум двумя пальцами, правка
+
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import Animated, {
+  scrollTo, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useFrameCallback,
+  useSharedValue, withTiming,
+} from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
+import { useKeepAwake } from 'expo-keep-awake';
+import { Ionicons } from '@expo/vector-icons';
+
+import type { Song } from '../types';
+import { setPrefs, toggleFav, updateSong, useAppState } from '../store/store';
+import { goBack, useNav } from '../nav/nav';
+import { autoFormatLyrics, parseLyrics } from '../utils/lyrics';
+import { clamp } from '../utils/misc';
+import { C, TAB_H, useTheme } from '../ui/theme';
+import { toast } from '../ui/Toast';
+
+const ZOOM_MIN = 1, ZOOM_MAX = 3;
+
+// Скорость суфлёра как на сайте: (speed × 0.08) px за каждые 30 мс, после 6 — × 0.10
+const pxPerMs = (spd: number) => (spd > 6 ? spd * 0.1 : spd * 0.08) / 30;
+
+/** Чем крупнее текст — тем жирнее, чтобы читалось со сцены. */
+function weightFor(zoom: number, from: number, to: number) {
+  const w = Math.round((from + ((zoom - 1) / (ZOOM_MAX - 1)) * (to - from)) / 100) * 100;
+  return String(clamp(w, 100, 900)) as '400';
+}
+
+export function SongScreen() {
+  useKeepAwake(); // экран не гаснет, пока открыта песня
+  const nav = useNav();
+  const app = useAppState();
+  const insets = useSafeAreaInsets();
+  const theme = useTheme();
+
+  // Предпросмотр найденной песни правится только локально, без сохранения
+  const isPreview = !!nav.preview;
+  const [previewSong, setPreviewSong] = useState<Song | null>(null);
+  useEffect(() => {
+    setPreviewSong(nav.preview ? { id: '__preview__', key: '', instr: 'Guitar', playlistId: '', ...nav.preview, cover: '' } : null);
+  }, [nav.preview]);
+  const stored = nav.songId ? app.songs.find((s) => s.id === nav.songId) : undefined;
+  const song = isPreview ? previewSong : stored;
+  const isFav = !!song && app.favs.includes(song.id);
+
+  const patchSong = (patch: Partial<Song>) => {
+    if (!song) return;
+    if (isPreview) setPreviewSong({ ...song, ...patch });
+    else updateSong(song.id, patch);
+  };
+
+  // ── Зум ──
+  const zoom = app.prefs.zoom;
+  const live = useSharedValue(1);        // масштаб во время щипка, относительно zoom
+  const [pinching, setPinching] = useState(false);
+  const [badge, setBadge] = useState(false);
+  const badgeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // ── Суфлёр ──
+  const [running, setRunning] = useState(false);
+  const speed = app.prefs.speed;
+  const scrollRef = useAnimatedRef<Animated.ScrollView>();
+  const offset = useSharedValue(0);
+  const maxOffset = useSharedValue(0);
+  const rate = useSharedValue(pxPerMs(speed));
+  const isRunning = useSharedValue(false);
+  const dragging = useSharedValue(false);
+  useEffect(() => { rate.value = pxPerMs(speed); }, [speed, rate]);
+
+  const setRun = (on: boolean) => { setRunning(on); isRunning.value = on; };
+
+  // Длину текста знаем сразу, а не только после ручной прокрутки
+  const sizes = useRef({ content: 0, view: 0 });
+  const updateMax = () => { maxOffset.value = Math.max(0, sizes.current.content - sizes.current.view); };
+  const stopFromUI = () => setRunning(false);
+
+  useFrameCallback((frame) => {
+    'worklet';
+    if (!isRunning.value || dragging.value) return;
+    const dt = Math.min(frame.timeSincePreviousFrame ?? 16, 100);
+    offset.value += rate.value * dt;
+    if (offset.value >= maxOffset.value) {
+      offset.value = maxOffset.value;
+      isRunning.value = false;
+      scheduleOnRN(stopFromUI);
+    }
+    scrollTo(scrollRef, 0, offset.value, false);
+  });
+
+  const onScroll = useAnimatedScrollHandler({
+    onScroll: (e) => {
+      if (!isRunning.value || dragging.value) offset.value = e.contentOffset.y;
+      maxOffset.value = Math.max(0, e.contentSize.height - e.layoutMeasurement.height);
+    },
+    onBeginDrag: () => { dragging.value = true; },
+    onMomentumEnd: (e) => { dragging.value = false; offset.value = e.contentOffset.y; },
+    onEndDrag: (e) => { dragging.value = false; offset.value = e.contentOffset.y; },
+  });
+
+  // Новая песня → наверх, суфлёр стоп
+  useEffect(() => {
+    setRun(false);
+    offset.value = 0;
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+    setBarHidden(false);
+    setChordsEdit(false);
+    setMetaEdit(false);
+    // «Редактировать» из меню песни — сразу открыть правку
+    if (nav.songId && pendingEdit.songId === nav.songId) {
+      pendingEdit.songId = '';
+      setTimeout(() => openMetaEditRef.current(), 300);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nav.songId, nav.preview]);
+
+  const commitZoom = (z: number) => {
+    const next = z < 1.08 ? 1 : clamp(z, ZOOM_MIN, ZOOM_MAX);
+    const ratio = next / zoom;
+    live.value = 1;
+    setPinching(false);
+    setPrefs({ zoom: next });
+    // Держим то же место текста на экране
+    requestAnimationFrame(() => scrollRef.current?.scrollTo({ y: offset.value * ratio, animated: false }));
+    if (badgeTimer.current) clearTimeout(badgeTimer.current);
+    badgeTimer.current = setTimeout(() => setBadge(false), 1500);
+    if (next > 1.01) { closeEditorsOnZoom(); }
+  };
+  const startPinch = () => { setPinching(true); setBadge(true); if (badgeTimer.current) clearTimeout(badgeTimer.current); };
+
+  const pinch = Gesture.Pinch()
+    .onStart(() => { scheduleOnRN(startPinch); })
+    .onUpdate((e) => { live.value = clamp(e.scale, ZOOM_MIN / zoom, ZOOM_MAX / zoom); })
+    .onEnd(() => { scheduleOnRN(commitZoom, zoom * live.value); });
+
+  const pinchStyle = useAnimatedStyle(() => ({ transform: [{ scale: live.value }] }));
+  const [badgeZoom, setBadgeZoom] = useState(zoom);
+  useEffect(() => { setBadgeZoom(zoom); }, [zoom]);
+
+  // ── Панель аккордов: тап прячет, тап по верху экрана возвращает ──
+  const [barHidden, setBarHidden] = useState(false);
+  const [barH, setBarH] = useState(44);
+  const shown = useSharedValue(1);
+  useEffect(() => { shown.value = withTiming(barHidden ? 0 : 1, { duration: 320 }); }, [barHidden, shown]);
+  const barWrapStyle = useAnimatedStyle(() => ({ height: barH * shown.value }));
+
+  // ── Правка аккордов ──
+  const [chordsEdit, setChordsEdit] = useState(false);
+  const [chordsVal, setChordsVal] = useState('');
+  const openChordsEdit = () => { setMetaEdit(false); setChordsVal(song?.key || ''); setChordsEdit(true); };
+  const saveChords = (val = chordsVal) => {
+    patchSong({ key: val.trim() });
+    setChordsEdit(false);
+    toast('Аккорды сохранены');
+  };
+
+  // ── Правка названия / исполнителя / текста ──
+  const [metaEdit, setMetaEdit] = useState(false);
+  const [mTitle, setMTitle] = useState('');
+  const [mArtist, setMArtist] = useState('');
+  const [mLyrics, setMLyrics] = useState('');
+  const openMetaEdit = () => {
+    if (!song) return;
+    setChordsEdit(false);
+    setMTitle(song.title); setMArtist(song.artist); setMLyrics(song.lyrics);
+    setMetaEdit(true);
+    setBarHidden(true);
+  };
+  const closeMetaEdit = () => { setMetaEdit(false); setBarHidden(false); };
+  const saveMetaEdit = () => {
+    const title = mTitle.trim();
+    if (!title) { toast('Введите название'); return; }
+    patchSong({ title, artist: mArtist.trim(), lyrics: autoFormatLyrics(mLyrics) });
+    closeMetaEdit();
+    toast('Сохранено');
+  };
+  const toggleMetaEdit = () => (metaEdit ? closeMetaEdit() : openMetaEdit());
+  const openMetaEditRef = useRef(openMetaEdit);
+  openMetaEditRef.current = openMetaEdit;
+
+  // Как на сайте: при увеличении открытые редакторы сохраняются и закрываются
+  const closeEditorsOnZoom = () => {
+    if (chordsEdit) saveChords();
+    if (metaEdit) saveMetaEdit();
+  };
+
+  const onFav = () => {
+    if (!song || isPreview) return;
+    toast(toggleFav(song.id) ? 'Добавлено в избранное ♥' : 'Убрано из избранного');
+  };
+
+  const lines = useMemo(() => parseLyrics(song?.lyrics || ''), [song?.lyrics]);
+  const firstLyric = lines.findIndex((l) => l.kind === 'lyric');
+
+  if (!song) return <View style={styles.root} />;
+
+  const fz = (n: number) => n * zoom;
+  const lyricW = weightFor(zoom, 400, 800);
+  const chordW = weightFor(zoom, 700, 900);
+
+  return (
+    <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <View style={{ height: insets.top, backgroundColor: theme.hasImage ? 'transparent' : theme.bg2 }} />
+
+      {/* Панель аккордов */}
+      <Animated.View style={[styles.barWrap, barWrapStyle]}>
+        <View
+          style={[styles.bar, { backgroundColor: theme.hasImage ? 'rgba(0,0,0,0.35)' : theme.bg2 }]}
+          onLayout={(e) => setBarH(e.nativeEvent.layout.height)}
+        >
+          <Pressable style={styles.barTap} onPress={() => setBarHidden(true)}>
+            <Text style={[styles.cbVal, { fontSize: fz(15) }]}>{song.key || '—'}</Text>
+          </Pressable>
+          {zoom <= 1.01 ? (
+            <Pressable hitSlop={10} onPress={openChordsEdit} style={styles.cbEdit}><Text style={styles.cbEditTxt}>✎</Text></Pressable>
+          ) : null}
+          <Pressable style={styles.barFill} onPress={() => setBarHidden(true)} />
+          {!isPreview && zoom < 1.5 ? (
+            <Pressable hitSlop={10} onPress={onFav}><Text style={styles.fav}>{isFav ? '♥' : '♡'}</Text></Pressable>
+          ) : null}
+        </View>
+      </Animated.View>
+
+      {chordsEdit ? (
+        <View style={[styles.editRow, { backgroundColor: theme.bg2 }]}>
+          <TextInput
+            value={chordsVal} onChangeText={setChordsVal} placeholder="Am - G - Em - C" placeholderTextColor={C.text3}
+            style={[styles.chordsInput, { backgroundColor: theme.bg3 }]} autoFocus autoCapitalize="characters" autoCorrect={false}
+            onSubmitEditing={() => saveChords()}
+          />
+          <Pressable style={styles.okBtn} onPress={() => saveChords()}><Text style={styles.okTxt}>OK</Text></Pressable>
+        </View>
+      ) : null}
+
+      {metaEdit ? (
+        <ScrollView style={[styles.metaPanel, { backgroundColor: theme.hasImage ? 'rgba(0,0,0,0.5)' : theme.bg2 }]} keyboardShouldPersistTaps="handled">
+          <Text style={styles.mepLbl}>Название</Text>
+          <TextInput value={mTitle} onChangeText={setMTitle} style={[styles.mepInput, { backgroundColor: theme.bg3 }]} placeholder="Название песни" placeholderTextColor={C.text3} />
+          <Text style={styles.mepLbl}>Исполнитель</Text>
+          <TextInput value={mArtist} onChangeText={setMArtist} style={[styles.mepInput, { backgroundColor: theme.bg3 }]} placeholder="Исполнитель" placeholderTextColor={C.text3} />
+          <Text style={styles.mepLbl}>Текст песни</Text>
+          <TextInput value={mLyrics} onChangeText={setMLyrics} multiline style={[styles.mepInput, styles.mepArea, { backgroundColor: theme.bg3 }]} placeholder="Вставьте текст..." placeholderTextColor={C.text3} />
+          <View style={styles.mepActions}>
+            <Pressable style={[styles.mepCancel, { backgroundColor: theme.bg3 }]} onPress={closeMetaEdit}><Text style={styles.mepCancelTxt}>Отмена</Text></Pressable>
+            <Pressable style={styles.mepSave} onPress={saveMetaEdit}><Text style={styles.mepSaveTxt}>Сохранить</Text></Pressable>
+          </View>
+        </ScrollView>
+      ) : null}
+
+      {/* Текст песни */}
+      <GestureDetector gesture={pinch}>
+        <View style={styles.flex}>
+          <Animated.ScrollView
+            ref={scrollRef}
+            onScroll={onScroll}
+            scrollEventThrottle={16}
+            onContentSizeChange={(_, h) => { sizes.current.content = h; updateMax(); }}
+            onLayout={(e) => { sizes.current.view = e.nativeEvent.layout.height; updateMax(); }}
+            contentContainerStyle={{ padding: 18, paddingBottom: TAB_H + insets.bottom + 80 }}
+          >
+            <Animated.View style={[styles.lyrics, pinchStyle]}>
+              {lines.map((l, i) => {
+                if (l.kind === 'gap') return <View key={l.key} style={{ height: fz(10) }} />;
+                if (l.kind === 'section') {
+                  return <Text key={l.key} style={[styles.section, { fontSize: fz(11), marginTop: fz(32), marginBottom: fz(14) }]}>{l.text}</Text>;
+                }
+                if (l.kind === 'chord') {
+                  return <Text key={l.key} style={[styles.chord, { fontSize: fz(15), lineHeight: fz(21), fontWeight: chordW }]}>{l.text}</Text>;
+                }
+                return (
+                  <Text key={l.key} style={[styles.lyric, { fontSize: fz(22), lineHeight: fz(27.5), marginBottom: fz(18), fontWeight: lyricW }]}>
+                    {l.text}
+                    {i === firstLyric ? <Text style={styles.inlinePencil} onPress={toggleMetaEdit}>{'  ✎'}</Text> : null}
+                  </Text>
+                );
+              })}
+              {!lines.some((l) => l.kind !== 'gap') ? (
+                <Pressable onPress={openMetaEdit}><Text style={styles.noLyrics}>Текста нет. Нажмите, чтобы добавить ✎</Text></Pressable>
+              ) : null}
+            </Animated.View>
+          </Animated.ScrollView>
+
+          {barHidden && !metaEdit ? <Pressable style={styles.showZone} onPress={() => setBarHidden(false)} /> : null}
+
+          {badge && (pinching || zoom > 1.01) ? (
+            <Pressable style={styles.zoomBadge} onPress={() => commitZoom(1)}>
+              <Text style={styles.zoomBadgeTxt}>{pinching ? 'Zoom…' : `Zoom ×${badgeZoom.toFixed(1)} ✕`}</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      </GestureDetector>
+
+      {/* Нижняя панель внутри песни */}
+      <View style={[styles.tabbar, { paddingBottom: insets.bottom, backgroundColor: theme.hasImage ? 'rgba(0,0,0,0.5)' : 'rgba(12,12,12,0.97)' }]}>
+        <Pressable style={styles.tab} onPress={() => { setRun(false); goBack(); }}>
+          <Ionicons name="grid-outline" size={22} color="rgba(255,255,255,0.4)" />
+          <Text style={styles.tabLbl}>{isPreview ? 'Поиск' : 'Плейлист'}</Text>
+        </Pressable>
+        <Pressable style={styles.tab} onPress={() => setRun(!running)}>
+          <Ionicons name={running ? 'stop' : 'play'} size={22} color={running ? C.playing : 'rgba(255,255,255,0.4)'} />
+          <Text style={[styles.tabLbl, running && { color: C.playing }]}>{running ? 'Стоп' : 'Суфлёр'}</Text>
+        </Pressable>
+        <View style={styles.tab}>
+          <View style={styles.spdRow}>
+            <Pressable hitSlop={10} onPress={() => setPrefs({ speed: clamp(speed - 1, 1, 10) })}><Text style={styles.spdBtn}>−</Text></Pressable>
+            <Text style={styles.spdNum}>{speed}</Text>
+            <Pressable hitSlop={10} onPress={() => setPrefs({ speed: clamp(speed + 1, 1, 10) })}><Text style={styles.spdBtn}>＋</Text></Pressable>
+          </View>
+          <Text style={styles.tabLbl}>Скорость</Text>
+        </View>
+      </View>
+    </KeyboardAvoidingView>
+  );
+}
+
+/** Для «Редактировать» из меню песни: открыть песню сразу в режиме правки. */
+export const pendingEdit = { songId: '' as string };
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+  flex: { flex: 1 },
+  barWrap: { overflow: 'hidden', justifyContent: 'flex-end' },
+  bar: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 18, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.sep },
+  barTap: { paddingVertical: 2 },
+  barFill: { flex: 1, alignSelf: 'stretch' },
+  cbVal: { color: C.accent, fontWeight: '700' },
+  cbEdit: { paddingHorizontal: 10, paddingVertical: 2 },
+  cbEditTxt: { color: C.text3, fontSize: 20 },
+  fav: { color: C.text, fontSize: 22 },
+
+  editRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 18, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.sep },
+  chordsInput: { flex: 1, borderRadius: 10, paddingHorizontal: 13, paddingVertical: 9, fontSize: 16, color: C.text },
+  okBtn: { backgroundColor: C.accent, borderRadius: 10, paddingHorizontal: 16, paddingVertical: 10 },
+  okTxt: { color: '#fff', fontWeight: '700', fontSize: 14 },
+
+  metaPanel: { maxHeight: '70%', paddingHorizontal: 16, paddingTop: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.sep },
+  mepLbl: { color: C.text3, fontSize: 11, fontWeight: '600', letterSpacing: 0.5, textTransform: 'uppercase', marginBottom: 6 },
+  mepInput: { borderRadius: 12, paddingHorizontal: 14, paddingVertical: 13, fontSize: 16, color: C.text, marginBottom: 12 },
+  mepArea: { minHeight: 200, textAlignVertical: 'top', lineHeight: 26 },
+  mepActions: { flexDirection: 'row', gap: 10, marginBottom: 16 },
+  mepCancel: { flex: 1, padding: 13, borderRadius: 12, alignItems: 'center' },
+  mepCancelTxt: { color: C.text2, fontSize: 15, fontWeight: '600' },
+  mepSave: { flex: 2, padding: 13, borderRadius: 12, alignItems: 'center', backgroundColor: C.accent },
+  mepSaveTxt: { color: '#fff', fontSize: 15, fontWeight: '700' },
+
+  lyrics: { transformOrigin: 'top left' },
+  section: { color: C.section, fontWeight: '700', letterSpacing: 1.8, textTransform: 'uppercase' },
+  chord: { color: C.chord, fontFamily: Platform.select({ ios: 'Menlo', default: 'monospace' }), marginBottom: 2 },
+  lyric: { color: C.text, letterSpacing: -0.2 },
+  inlinePencil: { color: C.text3, fontSize: 20, fontWeight: '400' },
+  noLyrics: { color: C.text3, fontSize: 17, marginTop: 20 },
+
+  showZone: { position: 'absolute', top: 0, left: 0, right: 0, height: 44 },
+  zoomBadge: { position: 'absolute', top: 10, right: 14, backgroundColor: 'rgba(10,132,255,0.22)', borderRadius: 20, paddingHorizontal: 14, paddingVertical: 6 },
+  zoomBadgeTxt: { color: C.accent, fontSize: 12, fontWeight: '600' },
+
+  tabbar: { flexDirection: 'row', minHeight: TAB_H },
+  tab: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingTop: 8, paddingBottom: 5, gap: 3 },
+  tabLbl: { color: 'rgba(255,255,255,0.4)', fontSize: 10, fontWeight: '500' },
+  spdRow: { flexDirection: 'row', alignItems: 'center' },
+  spdBtn: { color: 'rgba(255,255,255,0.7)', fontSize: 24, fontWeight: '300', paddingHorizontal: 8, lineHeight: 26 },
+  spdNum: { color: '#fff', fontSize: 16, fontWeight: '600', minWidth: 22, textAlign: 'center' },
+});
