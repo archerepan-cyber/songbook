@@ -1,4 +1,5 @@
-// Seed data copied from index.html:623-638 (defPL / defSongs).
+// Seed data: playlists from index.html defPL; songs are original demo text
+// (shipping third-party lyrics in a store app is a copyright problem).
 //
 // NOTE ON THE MODEL: the web app links songs to playlists by NAME (song.playlist = 'Рок')
 // and implements favourites by duplicating the whole song row with a '__fav__' id prefix.
@@ -36,94 +37,61 @@ export const PLAYLISTS: Playlist[] = [
 export const SONGS: Song[] = [
   {
     id: 's1',
-    title: 'Wonderwall',
-    artist: 'Oasis',
-    key: 'Am-G-Em-C',
+    title: 'Пример: дорога домой',
+    artist: 'Мой репертуар',
+    key: 'Am-G-C-F',
     instr: 'Guitar',
     playlist: 'Рок',
     lyrics: `[Куплет 1]
 Am            G
-Today is gonna be the day
-Em                     Am
-That they're gonna throw it back to you
-By now you should've somehow
-Realised what you gotta do
+Это пример, как выглядит песня
+C                F
+Строка с аккордами подсвечена голубым
 
 [Припев]
-C                G
-And all the roads we have to walk are winding
-Am              G
-And all the lights that lead us there are blinding
+Am           G
+А текст под ней — обычным белым
+C              F
+Чтобы со сцены было видно сразу
 
-[Финал]
-Maybe, you're gonna be the one that saves me
-And after all, you're my Wonderwall`,
+[Куплет 2]
+Am            G
+Нажми «Суфлёр» внизу экрана
+C                F
+И текст сам поедет вверх`,
   },
   {
     id: 's2',
-    title: 'Let Her Go',
-    artist: 'Passenger',
+    title: 'Пример: медленная',
+    artist: 'Мой репертуар',
     key: 'G-D-Em-C',
     instr: 'Guitar',
     playlist: 'Популярные',
     lyrics: `[Куплет]
 G                    D
-Well, you only need the light
+Для медленной песни поставь
 Em              C
-When it's burning low
-Only miss the sun when it starts to snow
+Скорость суфлёра поменьше
 
 [Припев]
-And you let her go`,
+G        D       Em     C
+Плюс и минус — внизу справа`,
   },
   {
     id: 's3',
-    title: 'Skinny Love',
-    artist: 'Bon Iver',
-    key: 'Am-C-F-G',
-    instr: 'Piano',
-    playlist: 'Лаунж',
-    lyrics: `[Куплет]
-Come on skinny love, just last the year
-Pour a little salt, we were never here
-
-[Припев]
-My, my, my, my...
-Staring at the sink of blood`,
-  },
-  {
-    id: 's4',
-    title: 'The Night We Met',
-    artist: 'Lord Huron',
+    title: 'Пример: пианино',
+    artist: 'Мой репертуар',
     key: 'Dm-Bb-F-C',
-    instr: 'Guitar',
-    playlist: 'Иностранные',
-    lyrics: `[Куплет]
-Dm              Bb
-I had all and then most of you
-F               C
-Take me back to the night we met
-
-[Припев]
-I don't know what I'm supposed to do
-Haunted by the ghost of you`,
-  },
-  {
-    id: 's5',
-    title: 'Clair de Lune',
-    artist: 'Debussy',
-    key: 'Db-Ab-Gb-Bbm',
     instr: 'Piano',
     playlist: 'Лаунж',
-    lyrics: `[Тема A]
-Andante très expressif ♩=60
+    lyrics: `[Тема]
+Dm              Bb
+Песня без аккордов в тексте
+F               C
+Тоже читается нормально
 
-[Развитие]
-Crescendo — нарастание
-Forte — кульминация
-
-[Реприза]
-Pianissimo — Morendo`,
+[Кода]
+Последняя строка`,
   },
 ];
 
