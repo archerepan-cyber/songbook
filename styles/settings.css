@@ -1,0 +1,13 @@
+/* ── Настройки ── */
+.settings-wrap{padding:16px 20px calc(var(--safe-bot) + var(--tab-h) + 20px);}
+.bg-presets{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:16px;}
+.bg-preset{width:44px;height:44px;border-radius:12px;border:2px solid transparent;cursor:pointer;transition:border-color .15s;}
+.bg-preset:active{transform:scale(.92);}
+.bg-preset.active{border-color:var(--accent);}
+.custom-color{display:flex;align-items:center;gap:12px;margin-bottom:20px;font-size:15px;color:var(--text2);}
+.custom-color input{width:44px;height:44px;border:none;border-radius:10px;cursor:pointer;background:none;padding:0;}
+.settings-btn{display:flex;align-items:center;gap:10px;background:var(--bg3);border:none;border-radius:14px;padding:14px 16px;font-size:15px;color:var(--accent);cursor:pointer;width:100%;margin-bottom:10px;}
+.settings-btn--danger{color:var(--red);}
+.overlay-wrap{margin-top:20px;}
+.overlay-wrap input{width:100%;accent-color:var(--accent);}
+.overlay-val{font-size:13px;color:var(--text3);margin-top:4px;}

@@ -1,0 +1,27 @@
+/* ── Списки плейлистов и песен ── */
+.pl-list{padding:8px 0 calc(var(--safe-bot) + var(--tab-h) + 20px);}
+.pl-item{display:flex;align-items:center;gap:14px;padding:10px 20px;transition:transform .1s ease,opacity .1s ease;cursor:pointer;}
+.pl-item:active{transform:scale(.97);opacity:.8;}
+.pl-item+.pl-item{border-top:.5px solid var(--sep);}
+.pl-cover{width:62px;height:62px;border-radius:10px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:28px;object-fit:cover;}
+.pl-info{flex:1;min-width:0;}
+.pl-name{font-size:16px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.pl-desc{font-size:13px;color:var(--text3);margin-top:3px;line-height:1.35;}
+.arr{color:var(--text3);font-size:18px;font-weight:300;flex-shrink:0;}
+.del-btn{background:none;border:none;color:var(--red);font-size:20px;cursor:pointer;padding:6px 2px 6px 8px;flex-shrink:0;opacity:.75;line-height:1;}
+.del-btn:active{opacity:1;transform:scale(1.15);}
+.pl-item .icon-btn{padding:6px 4px;}
+
+.song-list{padding:0 0 calc(var(--safe-bot) + var(--tab-h) + 70px);}
+.song-list--tight{padding-bottom:8px;}
+.s-item{display:flex;align-items:center;gap:14px;padding:10px 20px;cursor:pointer;position:relative;transition:transform .2s ease,background .2s;}
+.s-item:active{background:rgba(255,255,255,.06);}
+.s-item+.s-item{border-top:.5px solid var(--sep);}
+.s-item.pressing{transform:scale(.96);transition:transform .1s ease;background:rgba(255,255,255,.06);}
+.s-cover{width:52px;height:52px;border-radius:8px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:24px;object-fit:cover;}
+.s-info{flex:1;min-width:0;}
+.s-name{font-size:16px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.s-artist{font-size:13px;color:var(--text3);margin-top:2px;}
+
+/* «Призрак» при перетаскивании */
+.drag-ghost{position:fixed;z-index:9999;pointer-events:none;opacity:.92;box-shadow:0 8px 24px rgba(0,0,0,.5);border-radius:12px;background:var(--bg2);will-change:top;}

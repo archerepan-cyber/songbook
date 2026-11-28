@@ -1,11 +1,12 @@
 {
-  "name": "Мой сборник",
-  "short_name": "Сборник",
+  "name": "Мой репертуар",
+  "short_name": "Репертуар",
   "description": "Личный музыкальный сборник с текстами и аккордами",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#1a0a2e",
-  "theme_color": "#1a0a2e",
+  "background_color": "#121212",
+  "theme_color": "#121212",
   "orientation": "portrait",
   "lang": "ru",
   "icons": [

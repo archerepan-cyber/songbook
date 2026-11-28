@@ -1,0 +1,24 @@
+/* ── Пользовательский фон (цвет или картинка) ──
+   Картинка лежит на #app, сверху тёмный слой (#app::before), контент поверх. */
+body.has-bg-image,
+body.has-bg-image #app{background:transparent;}
+
+body.has-bg-image #app::before,
+body.has-bg-color #app::before{
+  content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
+  background:rgba(0,0,0,var(--overlay-alpha,0));
+}
+
+body.has-bg-image .screen,
+body.has-bg-image .tabbar{position:relative;z-index:1;}
+body.has-bg-image .screen,
+body.has-bg-image .ph,
+body.has-bg-image .lscroll,
+body.has-bg-image .s-item,
+body.has-bg-image .pl-item{background:transparent !important;}
+body.has-bg-image .chords-bar{background:rgba(0,0,0,.35) !important;}
+body.has-bg-image .tabbar{background:rgba(0,0,0,.5) !important;backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);}
+body.has-bg-image .msheet,
+body.has-bg-image .choice-sheet{background:rgba(20,20,20,.92) !important;backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);}
+body.has-bg-image .meta-edit-panel{background:rgba(0,0,0,.5) !important;}
+body.has-bg-image .ifound{background:rgba(20,20,20,.85) !important;}
