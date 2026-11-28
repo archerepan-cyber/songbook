@@ -5,11 +5,14 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
+import Animated, {
+  measure, scrollTo, useAnimatedStyle, useFrameCallback, useSharedValue, withTiming, type SharedValue,
+} from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
 import { C } from './theme';
+import { useReorderScroll, type ReorderScrollCtx } from './ReorderScroll';
 
 type Props<T> = {
   items: T[];
@@ -24,7 +27,31 @@ type Shared = {
   dy: SharedValue<number>;
   order: SharedValue<string[]>;
   heights: SharedValue<Record<string, number>>;
+  tY: SharedValue<number>;       // насколько сдвинут палец
+  fingerY: SharedValue<number>;  // где палец на экране
+  extra: SharedValue<number>;    // на сколько список сам прокрутился за время перетаскивания
+  startOff: SharedValue<number>;
+  viewTop: SharedValue<number>;
+  viewH: SharedValue<number>;
+  sc: ReorderScrollCtx | null;
+  setAuto: (on: boolean) => void;
 };
+
+const EDGE = 90;  // ближе стольких пикселей к краю — начинаем прокручивать
+const SPEED = 14; // максимум пикселей за кадр
+
+/** Пересчитать сдвиг строки и место, куда она встанет. */
+function recalc(
+  from: SharedValue<number>, to: SharedValue<number>, dy: SharedValue<number>,
+  tY: SharedValue<number>, extra: SharedValue<number>,
+  order: SharedValue<string[]>, heights: SharedValue<Record<string, number>>,
+) {
+  'worklet';
+  const f = from.value;
+  if (f < 0) return;
+  dy.value = tY.value + extra.value;
+  to.value = targetIndex(f, dy.value, order.value, heights.value);
+}
 
 export function ReorderList<T>({ items, keyOf, renderRow, onReorder }: Props<T>) {
   const from = useSharedValue(-1);
@@ -38,7 +65,7 @@ export function ReorderList<T>({ items, keyOf, renderRow, onReorder }: Props<T>)
   // После перестановки React отрисует новый порядок — тогда и убираем сдвиги
   useLayoutEffect(() => {
     order.value = ids;
-    from.value = -1; to.value = -1; dy.value = 0;
+    from.value = -1; to.value = -1; dy.value = 0; extra.value = 0;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sig]);
 
@@ -58,7 +85,37 @@ export function ReorderList<T>({ items, keyOf, renderRow, onReorder }: Props<T>)
     heights.value = known.current;
   };
 
-  const sh: Shared = { from, to, dy, order, heights };
+  const sc = useReorderScroll();
+  const tY = useSharedValue(0);
+  const fingerY = useSharedValue(0);
+  const extra = useSharedValue(0);
+  const startOff = useSharedValue(0);
+  const viewTop = useSharedValue(0);
+  const viewH = useSharedValue(0);
+
+  // Каждый кадр, пока тянем: если палец у края — подкручиваем список
+  const frame = useFrameCallback(() => {
+    if (!sc || from.value < 0 || viewH.value <= 0) return;
+    const top = viewTop.value;
+    const bottom = viewTop.value + viewH.value - sc.bottomInset;
+    const y = fingerY.value;
+    let v = 0;
+    if (y < top + EDGE) v = -SPEED * Math.min(1, (top + EDGE - y) / EDGE);
+    else if (y > bottom - EDGE) v = SPEED * Math.min(1, (y - (bottom - EDGE)) / EDGE);
+    if (v === 0) return;
+    const maxOff = Math.max(0, sc.content.value - viewH.value);
+    const cur = startOff.value + extra.value;
+    const next = Math.min(maxOff, Math.max(0, cur + v));
+    if (next === cur) return;
+    scrollTo(sc.ref, 0, next, false);
+    extra.value = next - startOff.value;
+    recalc(from, to, dy, tY, extra, order, heights);
+  }, false);
+  const setAuto = (on: boolean) => frame.setActive(on);
+
+  const sh: Shared = {
+    from, to, dy, order, heights, tY, fingerY, extra, startOff, viewTop, viewH, sc, setAuto,
+  };
 
   return (
     <View>
@@ -94,22 +151,31 @@ function Row({ id, index, sh, onDrop, onHeight, children }: {
   onHeight: (id: string, h: number) => void;
   children: (handle: ReactNode) => ReactNode;
 }) {
-  const { from, to, dy, order, heights } = sh;
+  const { from, to, dy, order, heights, tY, fingerY, extra, startOff, viewTop, viewH, sc, setAuto } = sh;
 
   const pan = Gesture.Pan()
     .minDistance(0)
-    .onBegin(() => {
+    .onBegin((e) => {
       from.value = index; to.value = index; dy.value = 0;
+      tY.value = 0; extra.value = 0; fingerY.value = e.absoluteY;
+      if (sc) {
+        const m = measure(sc.ref);
+        if (m) { viewTop.value = m.pageY; viewH.value = m.height; }
+        startOff.value = sc.offset.value;
+        scheduleOnRN(setAuto, true);
+      }
       scheduleOnRN(lift);
     })
     .onUpdate((e) => {
-      dy.value = e.translationY;
-      to.value = targetIndex(index, e.translationY, order.value, heights.value);
+      tY.value = e.translationY;
+      fingerY.value = e.absoluteY;
+      recalc(from, to, dy, tY, extra, order, heights);
     })
     .onFinalize(() => {
+      if (sc) scheduleOnRN(setAuto, false);
       const f = from.value, t = to.value;
       if (f >= 0 && f !== t) scheduleOnRN(onDrop, f, t);
-      else { from.value = -1; to.value = -1; dy.value = 0; }
+      else { from.value = -1; to.value = -1; dy.value = 0; extra.value = 0; }
     });
 
   const style = useAnimatedStyle(() => {

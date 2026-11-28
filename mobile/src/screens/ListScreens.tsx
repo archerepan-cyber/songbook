@@ -1,7 +1,7 @@
 // Экраны со списками: «Плейлисты», «Весь репертуар», песни одного плейлиста
 
 import { useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { Song } from '../types';
@@ -13,6 +13,7 @@ import { openSheet } from '../sheets/sheets';
 import { AddButton, Empty, Header, IconBtn, SearchBar, SectionLabel } from '../ui/common';
 import { PlaylistRow, SongRow } from '../ui/Rows';
 import { ReorderList } from '../ui/ReorderList';
+import { ReorderScrollView } from '../ui/ReorderScroll';
 import { confirmDeletePlaylist, confirmDeleteSong, copyPlaylist, copyRepertoire } from '../ui/actions';
 import { TAB_H } from '../ui/theme';
 
@@ -22,6 +23,12 @@ const matches = (s: Song, q: string) =>
 function useBottomPad(extra = 20) {
   const insets = useSafeAreaInsets();
   return insets.bottom + TAB_H + extra;
+}
+
+/** Высота панели вкладок снизу (она закрывает край списка). */
+function useTabInset() {
+  const insets = useSafeAreaInsets();
+  return insets.bottom + TAB_H;
 }
 
 /** Список песен с перетаскиванием. Общий для репертуара, плейлиста и «без плейлиста». */
@@ -53,6 +60,7 @@ function SongList({ songs, reorderKey }: { songs: Song[]; reorderKey: string | n
 export function PlaylistsScreen() {
   const s = useAppState();
   const [q, setQ] = useState('');
+  const tabInset = useTabInset();
   const pad = useBottomPad();
   const query = q.toLowerCase().trim();
   const list = query
@@ -65,7 +73,7 @@ export function PlaylistsScreen() {
       <Header title="Плейлисты" right={<AddButton onPress={() => openSheet({ kind: 'addChoice' })} />}>
         <SearchBar value={q} onChangeText={setQ} />
       </Header>
-      <ScrollView contentContainerStyle={{ paddingTop: 8, paddingBottom: pad }} keyboardShouldPersistTaps="handled">
+      <ReorderScrollView bottomInset={tabInset} contentContainerStyle={{ paddingTop: 8, paddingBottom: pad }} keyboardShouldPersistTaps="handled">
         {list.length ? (
           <ReorderList
             items={list}
@@ -91,7 +99,7 @@ export function PlaylistsScreen() {
             <SongList songs={loose} reorderKey={false} />
           </>
         ) : null}
-      </ScrollView>
+      </ReorderScrollView>
     </View>
   );
 }
@@ -100,6 +108,7 @@ export function PlaylistsScreen() {
 export function RepertoireScreen() {
   const s = useAppState();
   const [q, setQ] = useState('');
+  const tabInset = useTabInset();
   const pad = useBottomPad(70);
   const query = q.toLowerCase().trim();
   const list = s.songs.filter((x) => matches(x, query));
@@ -109,9 +118,9 @@ export function RepertoireScreen() {
       <Header title="Весь репертуар" right={<IconBtn name="copy-outline" onPress={copyRepertoire} />}>
         <SearchBar value={q} onChangeText={setQ} />
       </Header>
-      <ScrollView contentContainerStyle={{ paddingBottom: pad }} keyboardShouldPersistTaps="handled">
+      <ReorderScrollView bottomInset={tabInset} contentContainerStyle={{ paddingBottom: pad }} keyboardShouldPersistTaps="handled">
         {list.length ? <SongList songs={list} reorderKey={null} /> : <Empty icon="🎵" text="Нет песен" />}
-      </ScrollView>
+      </ReorderScrollView>
     </View>
   );
 }
@@ -121,6 +130,7 @@ export function SongsScreen() {
   const s = useAppState();
   const nav = useNav();
   const [q, setQ] = useState('');
+  const tabInset = useTabInset();
   const pad = useBottomPad(70);
   const pl = getPlaylist(nav.playlistId);
   const query = q.toLowerCase().trim();
@@ -131,9 +141,9 @@ export function SongsScreen() {
       <Header title={pl?.name || 'Песни'} right={<AddButton onPress={() => openSheet({ kind: 'songForm', playlistId: pl?.id })} />}>
         <SearchBar value={q} onChangeText={setQ} />
       </Header>
-      <ScrollView contentContainerStyle={{ paddingBottom: pad }} keyboardShouldPersistTaps="handled">
+      <ReorderScrollView bottomInset={tabInset} contentContainerStyle={{ paddingBottom: pad }} keyboardShouldPersistTaps="handled">
         {list.length ? <SongList songs={list} reorderKey={pl?.id ?? null} /> : <Empty icon="🎵" text="Нет песен. Нажмите Add!" />}
-      </ScrollView>
+      </ReorderScrollView>
     </View>
   );
 }
