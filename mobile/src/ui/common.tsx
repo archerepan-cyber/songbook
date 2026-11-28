@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react';
 import {
-  Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
+  Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions,
   type StyleProp, type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,10 +14,13 @@ import { C, useTheme } from './theme';
 // ── Шапка экрана: большой заголовок + кнопка справа ──
 export function Header({ title, right, children }: { title: string; right?: ReactNode; children?: ReactNode }) {
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  // как на сайте: clamp(18px, 6vw, 34px)
+  const fontSize = Math.min(34, Math.max(18, width * 0.06));
   return (
     <View style={[styles.ph, { paddingTop: insets.top + 14 }]}>
       <View style={styles.phRow}>
-        <Text style={styles.phTitle} numberOfLines={1}>{title}</Text>
+        <Text style={[styles.phTitle, { fontSize }]} numberOfLines={1}>{title}</Text>
         {right}
       </View>
       {children}
@@ -51,7 +54,7 @@ export function SearchBar(props: {
   const t = useTheme();
   return (
     <View style={[styles.sbar, { backgroundColor: t.bg3 }, props.style]}>
-      <Ionicons name="search" size={16} color={C.text3} />
+      <Text style={{ fontSize: 15 }}>🔍</Text>
       <TextInput
         value={props.value}
         onChangeText={props.onChangeText}

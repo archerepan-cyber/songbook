@@ -11,7 +11,7 @@ import {
 import { openPlaylist, openSong, useNav } from '../nav/nav';
 import { openSheet } from '../sheets/sheets';
 import { AddButton, Empty, Header, IconBtn, SearchBar, SectionLabel } from '../ui/common';
-import { PL_ROW_H, PlaylistRow, SONG_ROW_H, SongRow } from '../ui/Rows';
+import { PlaylistRow, SongRow } from '../ui/Rows';
 import { ReorderList } from '../ui/ReorderList';
 import { confirmDeletePlaylist, confirmDeleteSong, copyPlaylist, copyRepertoire } from '../ui/actions';
 import { TAB_H } from '../ui/theme';
@@ -43,7 +43,6 @@ function SongList({ songs, reorderKey }: { songs: Song[]; reorderKey: string | n
     <ReorderList
       items={songs}
       keyOf={(x) => x.id}
-      rowHeight={SONG_ROW_H}
       renderRow={(x, handle) => row(x, handle)}
       onReorder={(ids) => reorderSongs(ids, reorderKey)}
     />
@@ -71,7 +70,6 @@ export function PlaylistsScreen() {
           <ReorderList
             items={list}
             keyOf={(p) => p.id}
-            rowHeight={PL_ROW_H}
             onReorder={reorderPlaylists}
             renderRow={(pl, handle) => (
               <PlaylistRow

@@ -1,5 +1,6 @@
 // Список, который можно переставлять, потянув за «≡» справа.
-// Все строки одной высоты — так позицию считать просто: сдвиг / высота строки.
+// Строки бывают разной высоты (описание переносится на 2–3 строки),
+// поэтому каждая строка сообщает свою высоту, и место считается по ним.
 
 import { useLayoutEffect, type ReactNode } from 'react';
 import { View } from 'react-native';
@@ -13,20 +14,33 @@ import { C } from './theme';
 type Props<T> = {
   items: T[];
   keyOf: (item: T) => string;
-  rowHeight: number;
   renderRow: (item: T, handle: ReactNode) => ReactNode;
   onReorder: (ids: string[]) => void;
 };
 
-export function ReorderList<T>({ items, keyOf, rowHeight, renderRow, onReorder }: Props<T>) {
+type Shared = {
+  from: SharedValue<number>;
+  to: SharedValue<number>;
+  dy: SharedValue<number>;
+  order: SharedValue<string[]>;
+  heights: SharedValue<Record<string, number>>;
+};
+
+export function ReorderList<T>({ items, keyOf, renderRow, onReorder }: Props<T>) {
   const from = useSharedValue(-1);
   const to = useSharedValue(-1);
   const dy = useSharedValue(0);
   const ids = items.map(keyOf);
   const sig = ids.join('|');
+  const order = useSharedValue<string[]>(ids);
+  const heights = useSharedValue<Record<string, number>>({});
 
   // После перестановки React отрисует новый порядок — тогда и убираем сдвиги
-  useLayoutEffect(() => { from.value = -1; to.value = -1; dy.value = 0; }, [sig, from, to, dy]);
+  useLayoutEffect(() => {
+    order.value = ids;
+    from.value = -1; to.value = -1; dy.value = 0;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sig]);
 
   const drop = (f: number, t: number) => {
     const next = [...ids];
@@ -35,10 +49,17 @@ export function ReorderList<T>({ items, keyOf, rowHeight, renderRow, onReorder }
     onReorder(next);
   };
 
+  const setHeight = (id: string, h: number) => {
+    if (heights.value[id] === h) return;
+    heights.value = { ...heights.value, [id]: h };
+  };
+
+  const sh: Shared = { from, to, dy, order, heights };
+
   return (
     <View>
       {items.map((item, i) => (
-        <Row key={ids[i]} index={i} count={items.length} h={rowHeight} from={from} to={to} dy={dy} onDrop={drop}>
+        <Row key={ids[i]} id={ids[i]} index={i} sh={sh} onDrop={drop} onHeight={setHeight}>
           {(handle) => renderRow(item, handle)}
         </Row>
       ))}
@@ -48,12 +69,29 @@ export function ReorderList<T>({ items, keyOf, rowHeight, renderRow, onReorder }
 
 const lift = () => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
 
-function Row({ index, count, h, from, to, dy, onDrop, children }: {
-  index: number; count: number; h: number;
-  from: SharedValue<number>; to: SharedValue<number>; dy: SharedValue<number>;
+/** Куда встанет строка f, если её сдвинули на dy пикселей. */
+function targetIndex(f: number, dy: number, order: string[], hs: Record<string, number>) {
+  'worklet';
+  const h = (i: number) => hs[order[i]] || 0;
+  let t = f;
+  if (dy > 0) {
+    let passed = 0;
+    while (t + 1 < order.length && dy > passed + h(t + 1) / 2) { passed += h(t + 1); t++; }
+  } else if (dy < 0) {
+    let passed = 0;
+    while (t - 1 >= 0 && -dy > passed + h(t - 1) / 2) { passed += h(t - 1); t--; }
+  }
+  return t;
+}
+
+function Row({ id, index, sh, onDrop, onHeight, children }: {
+  id: string; index: number; sh: Shared;
   onDrop: (f: number, t: number) => void;
+  onHeight: (id: string, h: number) => void;
   children: (handle: ReactNode) => ReactNode;
 }) {
+  const { from, to, dy, order, heights } = sh;
+
   const pan = Gesture.Pan()
     .minDistance(0)
     .onBegin(() => {
@@ -62,7 +100,7 @@ function Row({ index, count, h, from, to, dy, onDrop, children }: {
     })
     .onUpdate((e) => {
       dy.value = e.translationY;
-      to.value = Math.max(0, Math.min(count - 1, index + Math.round(e.translationY / h)));
+      to.value = targetIndex(index, e.translationY, order.value, heights.value);
     })
     .onFinalize(() => {
       const f = from.value, t = to.value;
@@ -74,9 +112,10 @@ function Row({ index, count, h, from, to, dy, onDrop, children }: {
     const f = from.value, t = to.value;
     if (f < 0) return { transform: [{ translateY: 0 }], zIndex: 0, opacity: 1 };
     if (index === f) return { transform: [{ translateY: dy.value }], zIndex: 10, opacity: 0.92 };
+    const hf = heights.value[order.value[f]] || 0;
     let shift = 0;
-    if (f < t && index > f && index <= t) shift = -h;
-    else if (f > t && index < f && index >= t) shift = h;
+    if (f < t && index > f && index <= t) shift = -hf;
+    else if (f > t && index < f && index >= t) shift = hf;
     return { transform: [{ translateY: withTiming(shift, { duration: 150 }) }], zIndex: 0, opacity: 1 };
   });
 
@@ -88,5 +127,9 @@ function Row({ index, count, h, from, to, dy, onDrop, children }: {
     </GestureDetector>
   );
 
-  return <Animated.View style={[{ height: h }, style]}>{children(handle)}</Animated.View>;
+  return (
+    <Animated.View style={style} onLayout={(e) => onHeight(id, e.nativeEvent.layout.height)}>
+      {children(handle)}
+    </Animated.View>
+  );
 }

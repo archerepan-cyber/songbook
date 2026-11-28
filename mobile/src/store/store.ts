@@ -188,7 +188,15 @@ export function importFromWeb(json: string): { songs: number; playlists: number 
   if (favList.length && !favPl) {
     playlists.unshift({ id: FAV_ID, name: FAV_NAME, desc: 'Любимые песни', emoji: '❤️', color: '#e8375a', img: '' });
   }
-  set({ songs, playlists, favs: favList });
+  // Фон с сайта: { type: 'image' | 'color', value, overlay }
+  let prefs = state.prefs;
+  const bg = data.bg;
+  if (bg && typeof bg.value === 'string' && bg.value) {
+    const overlay = typeof bg.overlay === 'number' ? Math.max(50, Math.min(90, bg.overlay)) : prefs.overlay;
+    if (bg.type === 'image') prefs = { ...prefs, bg: { type: 'image', uri: bg.value }, overlay };
+    else if (bg.type === 'color') prefs = { ...prefs, bg: { type: 'color', value: bg.value }, overlay };
+  }
+  set({ songs, playlists, favs: favList, prefs });
   return { songs: songs.length, playlists: playlists.length };
 }
 
