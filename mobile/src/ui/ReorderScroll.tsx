@@ -1,59 +1,65 @@
 // Прокручиваемая область, которая умеет сама ехать вверх/вниз,
 // когда строку тащат за «≡» к краю экрана. Замена обычному ScrollView
-// на экранах со списками.
+// на экранах со списками. Всё сделано обычными средствами, без анимаций.
 
-import { createContext, useContext, useRef, type ReactNode } from 'react';
-import { View, type ScrollViewProps } from 'react-native';
-import Animated, {
-  useAnimatedProps, useAnimatedRef, useScrollOffset, useSharedValue,
-  type AnimatedRef, type SharedValue,
-} from 'react-native-reanimated';
+import { createContext, useContext, useMemo, useRef, type ReactNode } from 'react';
+import { ScrollView, View, type ScrollViewProps } from 'react-native';
 
 export type ReorderScrollCtx = {
-  ref: AnimatedRef<Animated.ScrollView>;
-  offset: SharedValue<number>;   // насколько прокручено сейчас
-  content: SharedValue<number>;  // полная высота содержимого
-  viewTop: SharedValue<number>;  // где на экране верх области
-  viewH: SharedValue<number>;    // высота видимой области
-  locked: SharedValue<boolean>;  // пока тянут за ≡ — пальцем не прокручиваем
-  bottomInset: number;           // сколько снизу закрыто панелью вкладок
+  /** Сколько сейчас прокручено */
+  getOffset: () => number;
+  /** Прокрутить на delta пикселей (в пределах списка). Возвращает новое смещение. */
+  scrollBy: (delta: number) => number;
+  /** Верх и низ видимой части списка на экране (низ — над панелью вкладок) */
+  getEdges: () => { top: number; bottom: number };
 };
 
 const Ctx = createContext<ReorderScrollCtx | null>(null);
 export const useReorderScroll = () => useContext(Ctx);
 
-export function ReorderScrollView({ bottomInset = 0, children, ...rest }: ScrollViewProps & {
+export function ReorderScrollView({ bottomInset = 0, children, onScroll, ...rest }: ScrollViewProps & {
   bottomInset?: number; children: ReactNode;
 }) {
-  const ref = useAnimatedRef<Animated.ScrollView>();
-  const offset = useScrollOffset(ref);
-  const content = useSharedValue(0);
-  const viewTop = useSharedValue(0);
-  const viewH = useSharedValue(0);
-  const locked = useSharedValue(false);
+  const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const box = useRef<React.ComponentRef<typeof View>>(null);
+  const off = useRef(0);
+  const contentH = useRef(0);
+  const view = useRef({ top: 0, h: 0 });
+  const inset = useRef(bottomInset);
+  inset.current = bottomInset;
 
-  const scrollProps = useAnimatedProps(() => ({ scrollEnabled: !locked.value }));
+  const ctx = useMemo<ReorderScrollCtx>(() => ({
+    getOffset: () => off.current,
+    scrollBy: (delta) => {
+      const max = Math.max(0, contentH.current - view.current.h);
+      const next = Math.min(max, Math.max(0, off.current + delta));
+      if (next !== off.current) {
+        off.current = next;
+        scroll.current?.scrollTo({ y: next, animated: false });
+      }
+      return off.current;
+    },
+    getEdges: () => ({ top: view.current.top, bottom: view.current.top + view.current.h - inset.current }),
+  }), []);
 
-  // Узнаём, где на экране находится область (обычным способом, не во время касания)
   const remeasure = () => {
     box.current?.measureInWindow((_x: number, y: number, _w: number, h: number) => {
-      if (h > 0) { viewTop.value = y; viewH.value = h; }
+      if (h > 0) view.current = { top: y, h };
     });
   };
 
   return (
-    <Ctx.Provider value={{ ref, offset, content, viewTop, viewH, locked, bottomInset }}>
+    <Ctx.Provider value={ctx}>
       <View ref={box} style={{ flex: 1 }} onLayout={remeasure} collapsable={false}>
-        <Animated.ScrollView
-          ref={ref}
+        <ScrollView
+          ref={scroll}
           scrollEventThrottle={16}
-          animatedProps={scrollProps}
-          onContentSizeChange={(_, h) => { content.value = h; }}
+          onScroll={(e) => { off.current = e.nativeEvent.contentOffset.y; onScroll?.(e); }}
+          onContentSizeChange={(_, h) => { contentH.current = h; }}
           {...rest}
         >
           {children}
-        </Animated.ScrollView>
+        </ScrollView>
       </View>
     </Ctx.Provider>
   );

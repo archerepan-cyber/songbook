@@ -5,9 +5,7 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, {
-  scrollTo, useAnimatedRef, useAnimatedStyle, useFrameCallback, useSharedValue, withTiming, type SharedValue,
-} from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
@@ -27,30 +25,14 @@ type Shared = {
   dy: SharedValue<number>;
   order: SharedValue<string[]>;
   heights: SharedValue<Record<string, number>>;
-  tY: SharedValue<number>;       // насколько сдвинут палец
-  fingerY: SharedValue<number>;  // где палец на экране
-  extra: SharedValue<number>;    // на сколько список сам прокрутился за время перетаскивания
-  startOff: SharedValue<number>;
-  offset: SharedValue<number>;
-  locked: SharedValue<boolean>;
-  hasScroll: boolean;
+  extra: SharedValue<number>; // на сколько список сам прокрутился, пока тянем
+  onStart: () => void;
+  onFinger: (y: number, t?: number) => void;
+  onEnd: () => void;
 };
 
 const EDGE = 90;  // ближе стольких пикселей к краю — начинаем прокручивать
 const SPEED = 14; // максимум пикселей за кадр
-
-/** Пересчитать сдвиг строки и место, куда она встанет. */
-function recalc(
-  from: SharedValue<number>, to: SharedValue<number>, dy: SharedValue<number>,
-  tY: SharedValue<number>, extra: SharedValue<number>,
-  order: SharedValue<string[]>, heights: SharedValue<Record<string, number>>,
-) {
-  'worklet';
-  const f = from.value;
-  if (f < 0) return;
-  dy.value = tY.value + extra.value;
-  to.value = targetIndex(f, dy.value, order.value, heights.value);
-}
 
 export function ReorderList<T>({ items, keyOf, renderRow, onReorder }: Props<T>) {
   const from = useSharedValue(-1);
@@ -60,10 +42,8 @@ export function ReorderList<T>({ items, keyOf, renderRow, onReorder }: Props<T>)
   const sig = ids.join('|');
   const order = useSharedValue<string[]>(ids);
   const heights = useSharedValue<Record<string, number>>({});
-  const tY = useSharedValue(0);
-  const fingerY = useSharedValue(0);
   const extra = useSharedValue(0);
-  const startOff = useSharedValue(0);
+  const tY = useRef(0);
 
   // После перестановки React отрисует новый порядок — тогда и убираем сдвиги
   useLayoutEffect(() => {
@@ -88,42 +68,49 @@ export function ReorderList<T>({ items, keyOf, renderRow, onReorder }: Props<T>)
     heights.value = known.current;
   };
 
-  // Всё, что нужно для автопрокрутки. Если списка без прокрутки — берём пустышки.
+  // ── Автопрокрутка у края (обычный JavaScript, раз в кадр) ──
   const sc = useReorderScroll();
-  const hasScroll = !!sc;
-  const dummyRef = useAnimatedRef<any>();
-  const dummyNum = useSharedValue(0);
-  const dummyBool = useSharedValue(false);
-  const scRef = sc ? sc.ref : dummyRef;
-  const offset = sc ? sc.offset : dummyNum;
-  const content = sc ? sc.content : dummyNum;
-  const viewTop = sc ? sc.viewTop : dummyNum;
-  const viewH = sc ? sc.viewH : dummyNum;
-  const locked = sc ? sc.locked : dummyBool;
-  const bottomInset = sc ? sc.bottomInset : 0;
+  const finger = useRef(0);
+  const startOff = useRef(0);
+  const raf = useRef<number | null>(null);
 
-  // Каждый кадр: если тянем строку и палец у края — подкручиваем список
-  useFrameCallback(() => {
-    if (!hasScroll || from.value < 0 || viewH.value <= 0) return;
-    const top = viewTop.value;
-    const bottom = viewTop.value + viewH.value - bottomInset;
-    const y = fingerY.value;
+  const tick = () => {
+    raf.current = null;
+    if (!sc || from.value < 0) return;
+    const { top, bottom } = sc.getEdges();
+    const y = finger.current;
     let v = 0;
-    if (y < top + EDGE) v = -SPEED * Math.min(1, (top + EDGE - y) / EDGE);
-    else if (y > bottom - EDGE) v = SPEED * Math.min(1, (y - (bottom - EDGE)) / EDGE);
-    if (v === 0) return;
-    const maxOff = Math.max(0, content.value - viewH.value);
-    const cur = Math.max(offset.value, 0);
-    const next = Math.min(maxOff, Math.max(0, cur + v));
-    if (next === cur) return;
-    scrollTo(scRef, 0, next, false);
-    extra.value = next - startOff.value;
-    recalc(from, to, dy, tY, extra, order, heights);
-  }, hasScroll);
-
-  const sh: Shared = {
-    from, to, dy, order, heights, tY, fingerY, extra, startOff, offset, locked, hasScroll,
+    if (bottom > top) {
+      if (y < top + EDGE) v = -SPEED * Math.min(1, (top + EDGE - y) / EDGE);
+      else if (y > bottom - EDGE) v = SPEED * Math.min(1, (y - (bottom - EDGE)) / EDGE);
+    }
+    if (v !== 0) {
+      const ex = sc.scrollBy(v) - startOff.current;
+      if (ex !== extra.value) {
+        extra.value = ex;
+        const d = tY.current + ex;
+        dy.value = d;
+        to.value = targetIndex(from.value, d, order.value, heights.value);
+      }
+    }
+    raf.current = requestAnimationFrame(tick);
   };
+  const onStart = () => {
+    startOff.current = sc ? sc.getOffset() : 0;
+    extra.value = 0;
+    tY.current = 0;
+    if (sc && raf.current == null) raf.current = requestAnimationFrame(tick);
+  };
+  const onFinger = (y: number, t?: number) => {
+    finger.current = y;
+    if (t !== undefined) tY.current = t;
+  };
+  const onEnd = () => {
+    if (raf.current != null) cancelAnimationFrame(raf.current);
+    raf.current = null;
+  };
+
+  const sh: Shared = { from, to, dy, order, heights, extra, onStart, onFinger, onEnd };
 
   return (
     <View>
@@ -159,29 +146,27 @@ function Row({ id, index, sh, onDrop, onHeight, children }: {
   onHeight: (id: string, h: number) => void;
   children: (handle: ReactNode) => ReactNode;
 }) {
-  const { from, to, dy, order, heights, tY, fingerY, extra, startOff, offset, locked, hasScroll } = sh;
+  const { from, to, dy, order, heights, extra, onStart, onFinger, onEnd } = sh;
 
   const pan = Gesture.Pan()
     .minDistance(0)
     .onBegin((e) => {
-      from.value = index; to.value = index; dy.value = 0;
-      tY.value = 0; extra.value = 0; fingerY.value = e.absoluteY;
-      startOff.value = offset.value;
-      if (hasScroll) locked.value = true;
+      from.value = index; to.value = index; dy.value = 0; extra.value = 0;
       scheduleOnRN(lift);
+      scheduleOnRN(onStart);
+      scheduleOnRN(onFinger, e.absoluteY, 0);
     })
     .onUpdate((e) => {
-      tY.value = e.translationY;
-      fingerY.value = e.absoluteY;
-      // учитываем, на сколько список реально прокрутился с начала перетаскивания
-      if (hasScroll) extra.value = offset.value - startOff.value;
-      recalc(from, to, dy, tY, extra, order, heights);
+      const d = e.translationY + extra.value;
+      dy.value = d;
+      to.value = targetIndex(index, d, order.value, heights.value);
+      scheduleOnRN(onFinger, e.absoluteY, e.translationY);
     })
     .onFinalize(() => {
-      if (hasScroll) locked.value = false;
+      scheduleOnRN(onEnd);
       const f = from.value, t = to.value;
       if (f >= 0 && f !== t) scheduleOnRN(onDrop, f, t);
-      else { from.value = -1; to.value = -1; dy.value = 0; extra.value = 0; }
+      else { from.value = -1; to.value = -1; dy.value = 0; }
     });
 
   const style = useAnimatedStyle(() => {
