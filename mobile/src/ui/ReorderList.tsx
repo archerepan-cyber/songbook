@@ -104,7 +104,7 @@ export function ReorderList<T>({ items, keyOf, renderRow, onReorder }: Props<T>)
     else if (y > bottom - EDGE) v = SPEED * Math.min(1, (y - (bottom - EDGE)) / EDGE);
     if (v === 0) return;
     const maxOff = Math.max(0, sc.content.value - viewH.value);
-    const cur = startOff.value + extra.value;
+    const cur = Math.max(sc.offset.value, 0);
     const next = Math.min(maxOff, Math.max(0, cur + v));
     if (next === cur) return;
     scrollTo(sc.ref, 0, next, false);
@@ -169,6 +169,8 @@ function Row({ id, index, sh, onDrop, onHeight, children }: {
     .onUpdate((e) => {
       tY.value = e.translationY;
       fingerY.value = e.absoluteY;
+      // учитываем, на сколько список реально прокрутился с начала перетаскивания
+      if (sc) extra.value = sc.offset.value - startOff.value;
       recalc(from, to, dy, tY, extra, order, heights);
     })
     .onFinalize(() => {

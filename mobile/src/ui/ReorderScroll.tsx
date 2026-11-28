@@ -4,6 +4,7 @@
 
 import { createContext, useContext, type ReactNode } from 'react';
 import type { ScrollViewProps } from 'react-native';
+import { ScrollView as GHScrollView } from 'react-native-gesture-handler';
 import Animated, {
   useAnimatedRef, useScrollOffset, useSharedValue, type AnimatedRef, type SharedValue,
 } from 'react-native-reanimated';
@@ -14,6 +15,9 @@ export type ReorderScrollCtx = {
   content: SharedValue<number>;  // полная высота содержимого
   bottomInset: number;           // сколько снизу закрыто панелью вкладок
 };
+
+// ScrollView из gesture-handler: когда тянут за ≡, он уступает и сам не едет
+const AScroll = Animated.createAnimatedComponent(GHScrollView);
 
 const Ctx = createContext<ReorderScrollCtx | null>(null);
 export const useReorderScroll = () => useContext(Ctx);
@@ -26,14 +30,14 @@ export function ReorderScrollView({ bottomInset = 0, children, ...rest }: Scroll
   const content = useSharedValue(0);
   return (
     <Ctx.Provider value={{ ref, offset, content, bottomInset }}>
-      <Animated.ScrollView
-        ref={ref}
+      <AScroll
+        ref={ref as any}
         scrollEventThrottle={16}
         onContentSizeChange={(_, h) => { content.value = h; }}
         {...rest}
       >
         {children}
-      </Animated.ScrollView>
+      </AScroll>
     </Ctx.Provider>
   );
 }
