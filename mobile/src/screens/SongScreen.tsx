@@ -141,14 +141,20 @@ export function SongScreen() {
 
   // Свайп от левого края вправо — назад в плейлист. Полоска у края не пересекается
   // с прокруткой текста, поэтому срабатывает надёжно (как «назад» в iPhone).
+  const backFired = useRef(false);
   const backSwipe = Gesture.Pan()
     .runOnJS(true)
     .maxPointers(1)
     .activeOffsetX(12)
     .failOffsetX(-12)
     .failOffsetY([-40, 40])
-    .onEnd((e) => {
-      if (e.translationX > 50 || e.velocityX > 500) { setRun(false); goBack(); }
+    .onStart(() => { backFired.current = false; })
+    // Срабатывает сразу, как палец прошёл ~45 px вправо, — не ждём, пока его отпустят
+    .onUpdate((e) => {
+      if (backFired.current) return;
+      if (e.translationX > 45 || (e.translationX > 20 && e.velocityX > 600)) {
+        backFired.current = true; setRun(false); goBack();
+      }
     });
 
   const pinchStyle = useAnimatedStyle(() => ({ transform: [{ scale: live.value }] }));

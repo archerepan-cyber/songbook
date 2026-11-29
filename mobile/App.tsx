@@ -1,6 +1,6 @@
 // Корень приложения: фон, экраны, таб-бар, свайпы, шторки
 
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { BackHandler, ImageBackground, Pressable, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -70,13 +70,18 @@ function Screens() {
   }, [sheet.kind]);
 
   // Свайп вправо — назад или на вкладку левее, влево — на вкладку правее
+  const swipeFired = useRef(false);
   const pan = Gesture.Pan()
     .runOnJS(true)
     .maxPointers(1)
     .activeOffsetX([-30, 30])
     .failOffsetY([-15, 15])
-    .onEnd((e) => {
+    .onStart(() => { swipeFired.current = false; })
+    // Срабатывает во время движения, не дожидаясь, пока палец отпустят
+    .onUpdate((e) => {
+      if (swipeFired.current) return;
       if (Math.abs(e.translationX) < 60 || Math.abs(e.translationY) > Math.abs(e.translationX)) return;
+      swipeFired.current = true;
       swipe(e.translationX > 0 ? 'right' : 'left');
     });
 
