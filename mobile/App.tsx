@@ -76,7 +76,9 @@ function Screens() {
     .maxPointers(1)
     .activeOffsetX([-30, 30])
     .failOffsetY([-15, 15])
-    .onStart(() => { swipeFired.current = false; })
+    .onBegin(() => { swipeFired.current = false; })
+    .onFinalize(() => { swipeFired.current = false; })
+    .onEnd(() => { swipeFired.current = false; })
     // Срабатывает во время движения, не дожидаясь, пока палец отпустят
     .onUpdate((e) => {
       if (swipeFired.current) return;
@@ -94,7 +96,9 @@ function Screens() {
     .activeOffsetX(12)
     .failOffsetX(-12)
     .failOffsetY([-40, 40])
-    .onStart(() => { edgeFired.current = false; })
+    .onBegin(() => { edgeFired.current = false; })
+    .onFinalize(() => { edgeFired.current = false; })
+    .onEnd(() => { edgeFired.current = false; })
     .onUpdate((e) => {
       if (edgeFired.current) return;
       if (e.translationX > 45 || (e.translationX > 20 && e.velocityX > 600)) {

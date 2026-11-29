@@ -148,7 +148,9 @@ export function SongScreen() {
     .activeOffsetX(12)
     .failOffsetX(-12)
     .failOffsetY([-40, 40])
-    .onStart(() => { backFired.current = false; })
+    .onBegin(() => { backFired.current = false; })
+    .onFinalize(() => { backFired.current = false; })
+    .onEnd(() => { backFired.current = false; })
     // Срабатывает сразу, как палец прошёл ~45 px вправо, — не ждём, пока его отпустят
     .onUpdate((e) => {
       if (backFired.current) return;
