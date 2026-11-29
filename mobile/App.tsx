@@ -8,6 +8,7 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 import { Ionicons } from '@expo/vector-icons';
 
 import { loadState, useAppState, useLoaded } from './src/store/store';
+import { SwipeCtx } from './src/nav/swipe';
 import { canGoBack, goBack, openTab, swipe, tabOf, useNav, type Screen, type Tab } from './src/nav/nav';
 import { C, TAB_H, ThemeContext, themeFromPrefs, useTheme } from './src/ui/theme';
 import { ToastHost } from './src/ui/Toast';
@@ -71,21 +72,21 @@ function Screens() {
 
   // Свайп вправо — назад или на вкладку левее, влево — на вкладку правее
   const swipeFired = useRef(false);
-  const pan = Gesture.Pan()
+  const pan = useMemo(() => Gesture.Pan()
     .runOnJS(true)
     .maxPointers(1)
-    .activeOffsetX([-30, 30])
-    .failOffsetY([-15, 15])
+    .activeOffsetX([-20, 20])
+    .failOffsetY([-30, 30])
     .onBegin(() => { swipeFired.current = false; })
     .onFinalize(() => { swipeFired.current = false; })
     .onEnd(() => { swipeFired.current = false; })
     // Срабатывает во время движения, не дожидаясь, пока палец отпустят
     .onUpdate((e) => {
       if (swipeFired.current) return;
-      if (Math.abs(e.translationX) < 60 || Math.abs(e.translationY) > Math.abs(e.translationX)) return;
+      if (Math.abs(e.translationX) < 55 || Math.abs(e.translationY) * 1.5 > Math.abs(e.translationX)) return;
       swipeFired.current = true;
       swipe(e.translationX > 0 ? 'right' : 'left');
-    });
+    }), []);
 
   // Свайп от левого края вправо — назад (в плейлисте список прокручивается
   // и перехватывает обычный свайп, а полоска у края с прокруткой не спорит)
@@ -110,6 +111,7 @@ function Screens() {
   const show = (s: Screen) => (nav.screen === s ? styles.flex : styles.hidden);
 
   return (
+    <SwipeCtx.Provider value={pan}>
     <GestureDetector gesture={pan}>
       <View style={styles.flex}>
         <View style={show('pl')}><PlaylistsScreen /></View>
@@ -125,6 +127,7 @@ function Screens() {
         {nav.screen === 'detail' ? <View style={styles.flex}><SongScreen /></View> : <TabBar active={tabOf(nav.screen)} />}
       </View>
     </GestureDetector>
+    </SwipeCtx.Provider>
   );
 }
 

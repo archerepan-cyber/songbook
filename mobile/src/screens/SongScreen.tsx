@@ -17,6 +17,7 @@ import { Ionicons } from '@expo/vector-icons';
 import type { Song } from '../types';
 import { setPrefs, toggleFav, updateSong, useAppState } from '../store/store';
 import { goBack, useNav } from '../nav/nav';
+import { useScrollWithSwipe } from '../nav/swipe';
 import { autoFormatLyrics, parseLyrics } from '../utils/lyrics';
 import { clamp } from '../utils/misc';
 import { C, TAB_H, useTheme } from '../ui/theme';
@@ -159,6 +160,8 @@ export function SongScreen() {
       }
     });
 
+  const swipeScroll = useScrollWithSwipe(); // свайп «назад» с середины экрана
+
   const pinchStyle = useAnimatedStyle(() => ({ transform: [{ scale: live.value }] }));
   const [badgeZoom, setBadgeZoom] = useState(zoom);
   useEffect(() => { setBadgeZoom(zoom); }, [zoom]);
@@ -276,6 +279,7 @@ export function SongScreen() {
       {/* Текст песни */}
       <GestureDetector gesture={pinch}>
         <View style={styles.flex}>
+          <GestureDetector gesture={swipeScroll}>
           <Animated.ScrollView
             ref={scrollRef}
             onScroll={onScroll}
@@ -305,6 +309,7 @@ export function SongScreen() {
               ) : null}
             </Animated.View>
           </Animated.ScrollView>
+          </GestureDetector>
 
           <GestureDetector gesture={backSwipe}>
             <View style={styles.edgeZone} />

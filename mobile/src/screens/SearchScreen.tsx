@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { GestureDetector } from 'react-native-gesture-handler';
+import { useScrollWithSwipe } from '../nav/swipe';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -20,6 +22,7 @@ export function SearchScreen() {
   const app = useAppState();
   const theme = useTheme();
   const insets = useSafeAreaInsets();
+  const swipeScroll = useScrollWithSwipe();
   const [q, setQ] = useState('');
   const [found, setFound] = useState<FoundSong | null>(null);
   const [status, setStatus] = useState<Status>({ kind: 'idle' });
@@ -76,6 +79,7 @@ export function SearchScreen() {
         </View>
       </Header>
 
+      <GestureDetector gesture={swipeScroll}>
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: insets.bottom + TAB_H + 16 }} keyboardShouldPersistTaps="handled">
         {showHistory ? (
           <View style={{ marginBottom: 12 }}>
@@ -130,6 +134,7 @@ export function SearchScreen() {
           </View>
         ) : null}
       </ScrollView>
+      </GestureDetector>
     </View>
   );
 }
