@@ -139,6 +139,18 @@ export function SongScreen() {
     .onUpdate((e) => { live.value = clamp(e.scale, ZOOM_MIN / zoom, ZOOM_MAX / zoom); })
     .onEnd(() => { scheduleOnRN(commitZoom, zoom * live.value); });
 
+  // Свайп от левого края вправо — назад в плейлист. Полоска у края не пересекается
+  // с прокруткой текста, поэтому срабатывает надёжно (как «назад» в iPhone).
+  const backSwipe = Gesture.Pan()
+    .runOnJS(true)
+    .maxPointers(1)
+    .activeOffsetX(12)
+    .failOffsetX(-12)
+    .failOffsetY([-40, 40])
+    .onEnd((e) => {
+      if (e.translationX > 50 || e.velocityX > 500) { setRun(false); goBack(); }
+    });
+
   const pinchStyle = useAnimatedStyle(() => ({ transform: [{ scale: live.value }] }));
   const [badgeZoom, setBadgeZoom] = useState(zoom);
   useEffect(() => { setBadgeZoom(zoom); }, [zoom]);
@@ -286,6 +298,10 @@ export function SongScreen() {
             </Animated.View>
           </Animated.ScrollView>
 
+          <GestureDetector gesture={backSwipe}>
+            <View style={styles.edgeZone} />
+          </GestureDetector>
+
           {barHidden && !metaEdit ? <Pressable style={styles.showZone} onPress={() => setBarHidden(false)} /> : null}
 
           {badge && (pinching || zoom > 1.01) ? (
@@ -356,6 +372,7 @@ const styles = StyleSheet.create({
   inlinePencil: { color: C.text3, fontSize: 20, fontWeight: '400' },
   noLyrics: { color: C.text3, fontSize: 17, marginTop: 20 },
 
+  edgeZone: { position: 'absolute', top: 0, bottom: 0, left: 0, width: 30 },
   showZone: { position: 'absolute', top: 0, left: 0, right: 0, height: 44 },
   zoomBadge: { position: 'absolute', top: 10, right: 14, backgroundColor: 'rgba(10,132,255,0.22)', borderRadius: 20, paddingHorizontal: 14, paddingVertical: 6 },
   zoomBadgeTxt: { color: C.accent, fontSize: 12, fontWeight: '600' },
