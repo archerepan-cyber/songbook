@@ -85,6 +85,23 @@ function Screens() {
       swipe(e.translationX > 0 ? 'right' : 'left');
     });
 
+  // Свайп от левого края вправо — назад (в плейлисте список прокручивается
+  // и перехватывает обычный свайп, а полоска у края с прокруткой не спорит)
+  const edgeFired = useRef(false);
+  const edgePan = Gesture.Pan()
+    .runOnJS(true)
+    .maxPointers(1)
+    .activeOffsetX(12)
+    .failOffsetX(-12)
+    .failOffsetY([-40, 40])
+    .onStart(() => { edgeFired.current = false; })
+    .onUpdate((e) => {
+      if (edgeFired.current) return;
+      if (e.translationX > 45 || (e.translationX > 20 && e.velocityX > 600)) {
+        edgeFired.current = true; goBack();
+      }
+    });
+
   // Вкладки остаются «живыми» в фоне — поиск и прокрутка не сбрасываются
   const show = (s: Screen) => (nav.screen === s ? styles.flex : styles.hidden);
 
@@ -96,6 +113,11 @@ function Screens() {
         <View style={show('inet')}><SearchScreen /></View>
         <View style={show('settings')}><SettingsScreen /></View>
         <View style={show('songs')}>{nav.playlistId ? <SongsScreen key={nav.playlistId} /> : null}</View>
+        {nav.screen === 'songs' ? (
+          <GestureDetector gesture={edgePan}>
+            <View style={styles.edgeZone} />
+          </GestureDetector>
+        ) : null}
         {nav.screen === 'detail' ? <View style={styles.flex}><SongScreen /></View> : <TabBar active={tabOf(nav.screen)} />}
       </View>
     </GestureDetector>
@@ -131,6 +153,7 @@ function TabBar({ active }: { active: Tab }) {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   hidden: { display: 'none' },
+  edgeZone: { position: 'absolute', top: 0, bottom: 0, left: 0, width: 30 },
   tabbar: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', minHeight: TAB_H },
   tab: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingTop: 8, paddingBottom: 5, gap: 3 },
   tabLbl: { fontSize: 10, fontWeight: '500', letterSpacing: 0.2 },
