@@ -64,3 +64,16 @@ export function swipe(direction: 'left' | 'right') {
     openTab(TABS[idx + 1]);
   }
 }
+
+/** Какой экран откроется свайпом в эту сторону (null — некуда). Палец вправо = экран слева. */
+export function swipeTarget(direction: 'left' | 'right', n: NavState = nav): Screen | null {
+  if (direction === 'right') {
+    if (n.screen === 'detail') return n.preview ? 'inet' : n.detailReturn;
+    if (n.screen === 'songs') return 'pl';
+    const idx = TABS.indexOf(n.screen as Tab);
+    return idx > 0 ? TABS[idx - 1] : null;
+  }
+  if (n.screen === 'detail' || n.screen === 'songs') return null;
+  const idx = TABS.indexOf(n.screen as Tab);
+  return idx >= 0 && idx < TABS.length - 1 ? TABS[idx + 1] : null;
+}

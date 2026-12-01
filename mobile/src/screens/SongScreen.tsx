@@ -140,26 +140,6 @@ export function SongScreen() {
     .onUpdate((e) => { live.value = clamp(e.scale, ZOOM_MIN / zoom, ZOOM_MAX / zoom); })
     .onEnd(() => { scheduleOnRN(commitZoom, zoom * live.value); });
 
-  // Свайп от левого края вправо — назад в плейлист. Полоска у края не пересекается
-  // с прокруткой текста, поэтому срабатывает надёжно (как «назад» в iPhone).
-  const backFired = useRef(false);
-  const backSwipe = Gesture.Pan()
-    .runOnJS(true)
-    .maxPointers(1)
-    .activeOffsetX(12)
-    .failOffsetX(-12)
-    .failOffsetY([-40, 40])
-    .onBegin(() => { backFired.current = false; })
-    .onFinalize(() => { backFired.current = false; })
-    .onEnd(() => { backFired.current = false; })
-    // Срабатывает сразу, как палец прошёл ~45 px вправо, — не ждём, пока его отпустят
-    .onUpdate((e) => {
-      if (backFired.current) return;
-      if (e.translationX > 45 || (e.translationX > 20 && e.velocityX > 600)) {
-        backFired.current = true; setRun(false); goBack();
-      }
-    });
-
   const swipeScroll = useScrollWithSwipe(); // свайп «назад» с середины экрана
 
   const pinchStyle = useAnimatedStyle(() => ({ transform: [{ scale: live.value }] }));
@@ -311,10 +291,6 @@ export function SongScreen() {
           </Animated.ScrollView>
           </GestureDetector>
 
-          <GestureDetector gesture={backSwipe}>
-            <View style={styles.edgeZone} />
-          </GestureDetector>
-
           {barHidden && !metaEdit ? <Pressable style={styles.showZone} onPress={() => setBarHidden(false)} /> : null}
 
           {badge && (pinching || zoom > 1.01) ? (
@@ -385,7 +361,6 @@ const styles = StyleSheet.create({
   inlinePencil: { color: C.text3, fontSize: 20, fontWeight: '400' },
   noLyrics: { color: C.text3, fontSize: 17, marginTop: 20 },
 
-  edgeZone: { position: 'absolute', top: 0, bottom: 0, left: 0, width: 30 },
   showZone: { position: 'absolute', top: 0, left: 0, right: 0, height: 44 },
   zoomBadge: { position: 'absolute', top: 10, right: 14, backgroundColor: 'rgba(10,132,255,0.22)', borderRadius: 20, paddingHorizontal: 14, paddingVertical: 6 },
   zoomBadgeTxt: { color: C.accent, fontSize: 12, fontWeight: '600' },

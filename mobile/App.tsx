@@ -1,7 +1,9 @@
 // Корень приложения: фон, экраны, таб-бар, свайпы, шторки
 
-import { useEffect, useMemo, useRef } from 'react';
-import { BackHandler, ImageBackground, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useLayoutEffect, useMemo, type ReactNode } from 'react';
+import { BackHandler, ImageBackground, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 import { StatusBar } from 'expo-status-bar';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,7 +11,7 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { loadState, useAppState, useLoaded } from './src/store/store';
 import { SwipeCtx } from './src/nav/swipe';
-import { canGoBack, goBack, openTab, swipe, tabOf, useNav, type Screen, type Tab } from './src/nav/nav';
+import { canGoBack, goBack, openTab, swipe, swipeTarget, tabOf, useNav, type Screen, type Tab } from './src/nav/nav';
 import { C, TAB_H, ThemeContext, themeFromPrefs, useTheme } from './src/ui/theme';
 import { ToastHost } from './src/ui/Toast';
 import { PlaylistsScreen, RepertoireScreen, SongsScreen } from './src/screens/ListScreens';
@@ -70,61 +72,72 @@ function Screens() {
     return () => sub.remove();
   }, [sheet.kind]);
 
-  // Свайп вправо — назад или на вкладку левее, влево — на вкладку правее
-  const swipeFired = useRef(false);
+  // ── Свайп как листание рабочих столов iPhone ──
+  // Экран едет за пальцем, соседний выезжает рядом. Отпустил дальше трети
+  // экрана (или быстро махнул) — доезжает, иначе возвращается на место.
+  // Работает с любого места экрана, одновременно с прокруткой списков.
+  const { width: W } = useWindowDimensions();
+  const tx = useSharedValue(0);
+  const wSV = useSharedValue(W);
+  const canPrev = useSharedValue(false); // есть экран слева (палец вправо)
+  const canNext = useSharedValue(false); // есть экран справа (палец влево)
+  const prev = swipeTarget('right', nav);
+  const next = swipeTarget('left', nav);
+  useEffect(() => { wSV.value = W; }, [W, wSV]);
+  useEffect(() => { canPrev.value = !!prev; canNext.value = !!next; }, [prev, next, canPrev, canNext]);
+  // Новый экран открылся (свайпом или кнопкой) — всё на место
+  useLayoutEffect(() => { tx.value = 0; }, [nav.screen, nav.playlistId, nav.songId, tx]);
+
+  const finish = (dir: 'left' | 'right') => { swipe(dir); };
+
   const pan = useMemo(() => Gesture.Pan()
-    .runOnJS(true)
     .maxPointers(1)
-    .activeOffsetX([-20, 20])
-    .failOffsetY([-30, 30])
-    .onBegin(() => { swipeFired.current = false; })
-    .onFinalize(() => { swipeFired.current = false; })
-    .onEnd(() => { swipeFired.current = false; })
-    // Срабатывает во время движения, не дожидаясь, пока палец отпустят
+    .activeOffsetX([-15, 15])
+    .failOffsetY([-20, 20])
     .onUpdate((e) => {
-      if (swipeFired.current) return;
-      if (Math.abs(e.translationX) < 55 || Math.abs(e.translationY) * 1.5 > Math.abs(e.translationX)) return;
-      swipeFired.current = true;
-      swipe(e.translationX > 0 ? 'right' : 'left');
-    }), []);
-
-  // Свайп от левого края вправо — назад (в плейлисте список прокручивается
-  // и перехватывает обычный свайп, а полоска у края с прокруткой не спорит)
-  const edgeFired = useRef(false);
-  const edgePan = Gesture.Pan()
-    .runOnJS(true)
-    .maxPointers(1)
-    .activeOffsetX(12)
-    .failOffsetX(-12)
-    .failOffsetY([-40, 40])
-    .onBegin(() => { edgeFired.current = false; })
-    .onFinalize(() => { edgeFired.current = false; })
-    .onEnd(() => { edgeFired.current = false; })
-    .onUpdate((e) => {
-      if (edgeFired.current) return;
-      if (e.translationX > 45 || (e.translationX > 20 && e.velocityX > 600)) {
-        edgeFired.current = true; goBack();
+      let x = e.translationX;
+      if (x > 0 && !canPrev.value) x = x * 0.15;  // некуда — лёгкое сопротивление
+      if (x < 0 && !canNext.value) x = x * 0.15;
+      tx.value = x;
+    })
+    .onEnd((e) => {
+      const w = wSV.value;
+      const goPrev = canPrev.value && (e.translationX > w / 3 || (e.velocityX > 500 && e.translationX > 20));
+      const goNext = canNext.value && (e.translationX < -w / 3 || (e.velocityX < -500 && e.translationX < -20));
+      if (goPrev) {
+        tx.value = withTiming(w, { duration: 180 }, (done) => { if (done) scheduleOnRN(finish, 'right'); });
+      } else if (goNext) {
+        tx.value = withTiming(-w, { duration: 180 }, (done) => { if (done) scheduleOnRN(finish, 'left'); });
+      } else {
+        tx.value = withTiming(0, { duration: 180 });
       }
-    });
+    }), []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Вкладки остаются «живыми» в фоне — поиск и прокрутка не сбрасываются
-  const show = (s: Screen) => (nav.screen === s ? styles.flex : styles.hidden);
+  const curStyle = useAnimatedStyle(() => ({ transform: [{ translateX: tx.value }] }));
+  const prevStyle = useAnimatedStyle(() => ({ transform: [{ translateX: tx.value - wSV.value }] }));
+  const nextStyle = useAnimatedStyle(() => ({ transform: [{ translateX: tx.value + wSV.value }] }));
+
+  // Вкладки остаются «живыми» в фоне — поиск и прокрутка не сбрасываются.
+  // Видны только текущий экран и соседи (они стоят за краем экрана).
+  const slot = (s: Screen, child: ReactNode) => {
+    const style = s === nav.screen ? curStyle : s === prev ? prevStyle : s === next ? nextStyle : null;
+    return (
+      <Animated.View key={s} pointerEvents={s === nav.screen ? 'auto' : 'none'} style={style ? [StyleSheet.absoluteFill, style] : styles.hidden}>
+        {child}
+      </Animated.View>
+    );
+  };
 
   return (
     <SwipeCtx.Provider value={pan}>
     <GestureDetector gesture={pan}>
       <View style={styles.flex}>
-        <View style={show('pl')}><PlaylistsScreen /></View>
-        <View style={show('rep')}><RepertoireScreen /></View>
-        <View style={show('inet')}><SearchScreen /></View>
-        <View style={show('settings')}><SettingsScreen /></View>
-        <View style={show('songs')}>{nav.playlistId ? <SongsScreen key={nav.playlistId} /> : null}</View>
-        {nav.screen === 'songs' ? (
-          <GestureDetector gesture={edgePan}>
-            <View style={styles.edgeZone} />
-          </GestureDetector>
-        ) : null}
-        {nav.screen === 'detail' ? <View style={styles.flex}><SongScreen /></View> : <TabBar active={tabOf(nav.screen)} />}
+        {slot('pl', <PlaylistsScreen />)}
+        {slot('rep', <RepertoireScreen />)}
+        {slot('inet', <SearchScreen />)}
+        {slot('settings', <SettingsScreen />)}
+        {slot('songs', nav.playlistId ? <SongsScreen key={nav.playlistId} /> : null)}
+        {nav.screen === 'detail' ? slot('detail', <SongScreen />) : <TabBar active={tabOf(nav.screen)} />}
       </View>
     </GestureDetector>
     </SwipeCtx.Provider>
@@ -160,7 +173,6 @@ function TabBar({ active }: { active: Tab }) {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   hidden: { display: 'none' },
-  edgeZone: { position: 'absolute', top: 0, bottom: 0, left: 0, width: 30 },
   tabbar: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', minHeight: TAB_H },
   tab: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingTop: 8, paddingBottom: 5, gap: 3 },
   tabLbl: { fontSize: 10, fontWeight: '500', letterSpacing: 0.2 },

@@ -17,3 +17,8 @@ export function useScrollWithSwipe() {
     return root ? g.simultaneousWithExternalGesture(root) : g;
   }, [root]);
 }
+
+/** Для ползунков и прочего, что двигают пальцем вбок: такое движение не листает экраны. */
+export function useNoSwipe() {
+  return useMemo(() => Gesture.Native().shouldActivateOnStart(true).disallowInterruption(true), []);
+}
