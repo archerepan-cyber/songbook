@@ -2,19 +2,17 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  KeyboardAvoidingView, Platform, type NativeScrollEvent, type NativeSyntheticEvent, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
+  type GestureResponderEvent, KeyboardAvoidingView, Platform, type NativeScrollEvent, type NativeSyntheticEvent, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { GestureDetector, usePinchGesture } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import { scheduleOnRN } from 'react-native-worklets';
 import { useKeepAwake } from 'expo-keep-awake';
 import { Ionicons } from '@expo/vector-icons';
 
 import type { Song } from '../types';
 import { setPrefs, toggleFav, updateSong, useAppState } from '../store/store';
 import { goBack, useNav } from '../nav/nav';
-import { SwipeScrollView } from '../nav/swipe';
+import { SwipeScrollView, usePagerLock } from '../nav/swipe';
 import { autoFormatLyrics, parseLyrics } from '../utils/lyrics';
 import { clamp } from '../utils/misc';
 import { C, TAB_H, useTheme } from '../ui/theme';
@@ -142,17 +140,36 @@ export function SongScreen() {
   };
   const startPinch = () => { setPinching(true); setBadge(true); if (badgeTimer.current) clearTimeout(badgeTimer.current); };
 
-  // Щипок — тем же новым способом жестов, что свайп и прокрутка
-  // (старый и новый способы вместе блокировали касания текста целиком).
-  const pinch = usePinchGesture({
-    onActivate: () => { 'worklet'; scheduleOnRN(startPinch); },
-    onUpdate: (e) => {
-      'worklet';
-      live.value = Math.min(ZOOM_MAX / zoom, Math.max(ZOOM_MIN / zoom, e.scale));
-    },
-    onDeactivate: () => { 'worklet'; scheduleOnRN(commitZoom, zoom * live.value); },
-  });
-
+  // Щипок — на простых касаниях, без библиотеки жестов: она перехватывала
+  // палец, и в песне не работал свайп. Как только на тексте два пальца —
+  // прокрутка и листание экранов замирают, пока идёт щипок.
+  const lockPager = usePagerLock();
+  const pinchD0 = useRef(0);
+  const freeze = (on: boolean) => {
+    lockPager(on);
+    try { (scrollRef.current as unknown as { setNativeProps?: (p: object) => void })?.setNativeProps?.({ scrollEnabled: !on }); } catch {}
+    setTextScroll(!on);
+  };
+  const [textScroll, setTextScroll] = useState(true);
+  const fingers = (e: GestureResponderEvent) => e.nativeEvent.touches;
+  const gap = (t: GestureResponderEvent['nativeEvent']['touches']) => Math.hypot(t[0].pageX - t[1].pageX, t[0].pageY - t[1].pageY);
+  const onPinchTouch = (e: GestureResponderEvent) => {
+    const t = fingers(e);
+    if (t.length < 2) return;
+    if (!pinchD0.current) {
+      pinchD0.current = gap(t) || 1;
+      freeze(true);
+      startPinch();
+      return;
+    }
+    live.value = Math.min(ZOOM_MAX / zoom, Math.max(ZOOM_MIN / zoom, gap(t) / pinchD0.current));
+  };
+  const onPinchEnd = (e: GestureResponderEvent) => {
+    if (!pinchD0.current || fingers(e).length >= 2) return;
+    pinchD0.current = 0;
+    freeze(false);
+    commitZoom(zoom * live.value);
+  };
 
   const pinchStyle = useAnimatedStyle(() => ({ transform: [{ scale: live.value }] }));
   const [badgeZoom, setBadgeZoom] = useState(zoom);
@@ -269,10 +286,16 @@ export function SongScreen() {
       ) : null}
 
       {/* Текст песни */}
-      <GestureDetector gesture={pinch}>
-        <View style={styles.flex}>
+      <View
+        style={styles.flex}
+        onTouchStart={onPinchTouch}
+        onTouchMove={onPinchTouch}
+        onTouchEnd={onPinchEnd}
+        onTouchCancel={onPinchEnd}
+      >
           <SwipeScrollView
             ref={scrollRef}
+            scrollEnabled={textScroll}
             onScroll={onScroll}
             onScrollBeginDrag={() => { dragging.current = true; }}
             onScrollEndDrag={onDragEnd}
@@ -311,8 +334,7 @@ export function SongScreen() {
               <Text style={styles.zoomBadgeTxt}>{pinching ? 'Zoom…' : `Zoom ×${badgeZoom.toFixed(1)} ✕`}</Text>
             </Pressable>
           ) : null}
-        </View>
-      </GestureDetector>
+      </View>
 
       {/* Нижняя панель внутри песни */}
       <View style={[styles.tabbar, { paddingBottom: insets.bottom, backgroundColor: theme.hasImage ? 'rgba(0,0,0,0.5)' : 'rgba(12,12,12,0.97)' }]}>
