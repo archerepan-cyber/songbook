@@ -113,8 +113,13 @@ function Screens() {
     ref.current?.scrollTo({ x: curIdx * W, animated: false }); // запасной вариант
   }, [offsetX]);
 
+  // ── ВРЕМЕННО: строка отладки вверху экрана ──
+  const [dbg, setDbg] = useState({ ev: '-', x: 0, n: 0 });
+  const note = (ev: string, x: number) => setDbg((d) => ({ ev, x: Math.round(x), n: d.n + 1 }));
+
   // Лента остановилась: если на соседнем экране — переходим туда
   const settle = (x: number) => {
+    note('settle', x);
     markSwipe(false);
     const page = Math.round(x / W);
     if (page < curIdx) swipe('right');
@@ -141,10 +146,11 @@ function Screens() {
           showsHorizontalScrollIndicator={false}
           contentOffset={{ x: offsetX, y: 0 }}
           scrollEventThrottle={16}
-          onScrollBeginDrag={() => markSwipe(true)}
+          onScrollBeginDrag={(e) => { note('begin', e.nativeEvent.contentOffset.x); markSwipe(true); }}
           onScrollEndDrag={(e) => {
             const x = e.nativeEvent.contentOffset.x;
             const v = e.nativeEvent.velocity?.x ?? 0;
+            note(`end v${v.toFixed(1)}`, x);
             if (v === 0 && Math.abs(x - Math.round(x / W) * W) < 1) settle(x); // встал ровно, без доезда
           }}
           onMomentumScrollEnd={(e) => settle(e.nativeEvent.contentOffset.x)}
@@ -160,6 +166,11 @@ function Screens() {
           {nav.screen === 'detail' ? slot('detail', <SongScreen />) : null}
         </ScrollView>
         {nav.screen === 'detail' ? null : <TabBar active={tabOf(nav.screen)} />}
+        <View pointerEvents="none" style={styles.dbg}>
+          <Text style={styles.dbgTxt}>
+            {`${nav.screen} [${shown.join(',')}] i${curIdx} W${Math.round(W)} off${Math.round(offsetX)} ${locked ? 'LOCK' : 'free'} | #${dbg.n} ${dbg.ev} x${dbg.x}`}
+          </Text>
+        </View>
       </View>
     </PagerLockCtx.Provider>
   );
@@ -198,6 +209,8 @@ function TabBar({ active }: { active: Tab }) {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   hidden: { display: 'none' },
+  dbg: { position: 'absolute', top: 50, left: 6, right: 6, backgroundColor: 'rgba(200,0,0,0.75)', borderRadius: 6, padding: 4 },
+  dbgTxt: { color: '#fff', fontSize: 11, fontWeight: '600' },
   tabbar: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', minHeight: TAB_H },
   tab: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingTop: 8, paddingBottom: 5, gap: 3 },
   tabLbl: { fontSize: 10, fontWeight: '500', letterSpacing: 0.2 },
