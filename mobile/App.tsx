@@ -10,7 +10,7 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 import { Ionicons } from '@expo/vector-icons';
 
 import { loadState, useAppState, useLoaded } from './src/store/store';
-import { SwipeCtx } from './src/nav/swipe';
+import { SwipeCtx, markSwipe } from './src/nav/swipe';
 import { canGoBack, goBack, openTab, swipe, swipeTarget, tabOf, useNav, type Screen, type Tab } from './src/nav/nav';
 import { C, TAB_H, ThemeContext, themeFromPrefs, useTheme } from './src/ui/theme';
 import { ToastHost } from './src/ui/Toast';
@@ -79,6 +79,7 @@ function Screens() {
   const { width: W } = useWindowDimensions();
   const tx = useSharedValue(0);
   const wSV = useSharedValue(W);
+  const marked = useSharedValue(false);
   const canPrev = useSharedValue(false); // есть экран слева (палец вправо)
   const canNext = useSharedValue(false); // есть экран справа (палец влево)
   const prev = swipeTarget('right', nav);
@@ -94,7 +95,9 @@ function Screens() {
     .maxPointers(1)
     .activeOffsetX([-15, 15])
     .failOffsetY([-20, 20])
+    .onFinalize(() => { marked.value = false; scheduleOnRN(markSwipe, false); })
     .onUpdate((e) => {
+      if (!marked.value) { marked.value = true; scheduleOnRN(markSwipe, true); } // идёт свайп — нажатия не считаются
       let x = e.translationX;
       if (x > 0 && !canPrev.value) x = x * 0.15;  // некуда — лёгкое сопротивление
       if (x < 0 && !canNext.value) x = x * 0.15;

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
-import { useScrollWithSwipe } from '../nav/swipe';
+import { guard, useScrollWithSwipe } from '../nav/swipe';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -112,7 +112,7 @@ export function SearchScreen() {
                 <Text style={styles.cardArtist}>{found.artist}</Text>
               </View>
             </View>
-            <Pressable onPress={() => openPreview(found)}>
+            <Pressable onPress={guard(() => openPreview(found))}>
               <ScrollView style={styles.cardLyrics} nestedScrollEnabled>
                 <Text style={styles.cardLyricsTxt}>{found.lyrics}</Text>
               </ScrollView>

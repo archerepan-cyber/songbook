@@ -8,9 +8,12 @@ import * as Haptics from 'expo-haptics';
 import type { Playlist, Song } from '../types';
 import { pluralSongs } from '../utils/misc';
 import { C } from './theme';
+import { guard } from '../nav/swipe';
 import { PlaylistCover, SongCover } from './common';
 
 const buzz = () => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+/** Лёгкий щелчок на каждый тап по строке */
+const click = () => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
 
 export function PlaylistRow({ pl, count, onPress, onLongPress, onCopy, onDelete, handle }: {
   pl: Playlist; count: number; onPress: () => void; onLongPress: () => void;
@@ -20,8 +23,8 @@ export function PlaylistRow({ pl, count, onPress, onLongPress, onCopy, onDelete,
   return (
     <Pressable
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}
-      onPress={onPress}
-      onLongPress={() => { buzz(); onLongPress(); }}
+      onPress={guard(() => { click(); onPress(); })}
+      onLongPress={guard(() => { buzz(); onLongPress(); })}
       delayLongPress={500}
     >
       <PlaylistCover pl={pl} />
@@ -29,7 +32,7 @@ export function PlaylistRow({ pl, count, onPress, onLongPress, onCopy, onDelete,
         <Text style={styles.plName} numberOfLines={1}>{pl.name}</Text>
         {desc ? <Text style={styles.sub}>{desc}</Text> : null}
       </View>
-      <Pressable hitSlop={6} onPress={onCopy} style={({ pressed }) => [styles.copyBtn, pressed && { opacity: 0.5 }]}>
+      <Pressable hitSlop={6} onPress={guard(onCopy)} style={({ pressed }) => [styles.copyBtn, pressed && { opacity: 0.5 }]}>
         <Feather name="copy" size={17} color={C.text3} />
       </Pressable>
       <DelBtn onPress={onDelete} />
@@ -45,8 +48,8 @@ export function SongRow({ song, pl, fav, onPress, onLongPress, onDelete, handle 
   return (
     <Pressable
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}
-      onPress={onPress}
-      onLongPress={() => { buzz(); onLongPress(); }}
+      onPress={guard(() => { click(); onPress(); })}
+      onLongPress={guard(() => { buzz(); onLongPress(); })}
       delayLongPress={500}
     >
       <SongCover song={song} pl={pl} />
@@ -63,7 +66,7 @@ export function SongRow({ song, pl, fav, onPress, onLongPress, onDelete, handle 
 /** Корзина как на сайте — эмодзи 🗑, слегка приглушённая */
 function DelBtn({ onPress }: { onPress: () => void }) {
   return (
-    <Pressable hitSlop={6} onPress={onPress} style={({ pressed }) => [styles.delBtn, { opacity: pressed ? 1 : 0.75 }]}>
+    <Pressable hitSlop={6} onPress={guard(onPress)} style={({ pressed }) => [styles.delBtn, { opacity: pressed ? 1 : 0.75 }]}>
       <Text style={styles.delTxt}>🗑</Text>
     </Pressable>
   );
