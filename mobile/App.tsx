@@ -1,6 +1,6 @@
 // Корень приложения: фон, экраны, таб-бар, свайпы, шторки
 
-import { useEffect, useLayoutEffect, useMemo, type ReactNode } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, type ReactNode } from 'react';
 import { BackHandler, ImageBackground, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -20,6 +20,15 @@ import { SearchScreen } from './src/screens/SearchScreen';
 import { SettingsScreen } from './src/screens/SettingsScreen';
 import { SheetHost } from './src/sheets/SheetHost';
 import { closeSheet, useSheet } from './src/sheets/sheets';
+
+// Экраны-вкладки не перерисовываются при каждом переходе (открыть песню,
+// плейлист): раньше открытие песни заново рисовало ВСЕ списки, отсюда задержка,
+// и чем длиннее списки — тем медленнее.
+const PlaylistsM = memo(PlaylistsScreen);
+const RepertoireM = memo(RepertoireScreen);
+const SearchM = memo(SearchScreen);
+const SettingsM = memo(SettingsScreen);
+const SongsM = memo(SongsScreen);
 
 export default function App() {
   useEffect(() => { loadState(); }, []);
@@ -136,11 +145,11 @@ function Screens() {
     <SwipeCtx.Provider value={pan}>
     <GestureDetector gesture={pan}>
       <View style={styles.flex}>
-        {slot('pl', <PlaylistsScreen />)}
-        {slot('rep', <RepertoireScreen />)}
-        {slot('inet', <SearchScreen />)}
-        {slot('settings', <SettingsScreen />)}
-        {slot('songs', nav.playlistId ? <SongsScreen key={nav.playlistId} /> : null)}
+        {slot('pl', <PlaylistsM />)}
+        {slot('rep', <RepertoireM />)}
+        {slot('inet', <SearchM />)}
+        {slot('settings', <SettingsM />)}
+        {slot('songs', nav.playlistId ? <SongsM key={nav.playlistId} playlistId={nav.playlistId} /> : null)}
         {nav.screen === 'detail' ? slot('detail', <SongScreen />) : <TabBar active={tabOf(nav.screen)} />}
       </View>
     </GestureDetector>

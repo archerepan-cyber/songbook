@@ -8,7 +8,7 @@ import type { Song } from '../types';
 import {
   getPlaylist, looseSongs, playlistSongs, reorderPlaylists, reorderSongs, songPlaylist, useAppState,
 } from '../store/store';
-import { openPlaylist, openSong, useNav } from '../nav/nav';
+import { openPlaylist, openSong } from '../nav/nav';
 import { openSheet } from '../sheets/sheets';
 import { AddButton, Empty, Header, IconBtn, SearchBar, SectionLabel } from '../ui/common';
 import { PlaylistRow, SongRow } from '../ui/Rows';
@@ -126,13 +126,12 @@ export function RepertoireScreen() {
 }
 
 // ── Песни плейлиста ──
-export function SongsScreen() {
+export function SongsScreen({ playlistId }: { playlistId: string }) {
   const s = useAppState();
-  const nav = useNav();
   const [q, setQ] = useState('');
   const tabInset = useTabInset();
   const pad = useBottomPad(70);
-  const pl = getPlaylist(nav.playlistId);
+  const pl = getPlaylist(playlistId);
   const query = q.toLowerCase().trim();
   const list = (pl ? playlistSongs(s, pl) : s.songs).filter((x) => matches(x, query));
 
