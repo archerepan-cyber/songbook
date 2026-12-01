@@ -2,8 +2,7 @@
 
 import { useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { GestureDetector } from 'react-native-gesture-handler';
-import { useNoSwipe, SwipeScrollView } from '../nav/swipe';
+import { NoSwipe, SwipeScrollView } from '../nav/swipe';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Slider from '@react-native-community/slider';
 import * as ImagePicker from 'expo-image-picker';
@@ -25,8 +24,6 @@ export function SettingsScreen() {
   const app = useAppState();
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const noSwipe0 = useNoSwipe(); // ползунки не листают экран
-  const noSwipe1 = useNoSwipe();
   const bg = app.prefs.bg;
   const [hue, setHue] = useState(210);
 
@@ -82,14 +79,13 @@ export function SettingsScreen() {
 
         <View style={styles.customRow}>
           <Text style={styles.customTxt}>Свой цвет</Text>
-          <GestureDetector gesture={noSwipe0}>
+          <NoSwipe style={{ flex: 1 }}>
           <Slider
-            style={{ flex: 1 }}
             minimumValue={0} maximumValue={360} step={1} value={hue}
             onValueChange={setHue}
             minimumTrackTintColor={custom} maximumTrackTintColor={theme.bg4} thumbTintColor="#fff"
           />
-          </GestureDetector>
+          </NoSwipe>
           <Pressable onPress={() => setPrefs({ bg: { type: 'color', value: custom } })} style={[styles.preset, { backgroundColor: custom }]} />
         </View>
 
@@ -102,13 +98,13 @@ export function SettingsScreen() {
         </Pressable>
 
         <SectionLabel style={[styles.label, { marginTop: 20 }]}>Затемнение</SectionLabel>
-        <GestureDetector gesture={noSwipe1}>
+        <NoSwipe>
         <Slider
           minimumValue={50} maximumValue={90} step={1} value={app.prefs.overlay}
           onSlidingComplete={(v) => setPrefs({ overlay: v })}
           minimumTrackTintColor={C.accent} maximumTrackTintColor={theme.bg4}
         />
-        </GestureDetector>
+        </NoSwipe>
         <Text style={styles.small}>{overlayLabel(app.prefs.overlay)}</Text>
 
         <SectionLabel style={[styles.label, { marginTop: 28 }]}>Данные</SectionLabel>

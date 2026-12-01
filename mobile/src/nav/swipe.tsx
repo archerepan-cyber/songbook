@@ -1,31 +1,42 @@
-// Общий свайп между экранами и прокрутка работают ОДНОВРЕМЕННО.
-// Все прокручиваемые области — <SwipeScrollView> (прокрутка из библиотеки жестов,
-// объявленная одновременной со свайпом). Обычный ScrollView забирал палец себе.
+// Свайп между экранами сделан обычной горизонтальной лентой с постраничным
+// листанием (как рабочие столы iPhone) — см. Pager в App.tsx. Направление
+// (вбок — листать, вверх-вниз — прокручивать текст) iPhone определяет сам,
+// поэтому внутри можно использовать самые обычные прокрутки.
 
-import { createContext, forwardRef, useContext, useMemo } from 'react';
-import type { ScrollView as RNScrollView, ScrollViewProps } from 'react-native';
-import { Gesture, ScrollView, type PanGesture } from 'react-native-gesture-handler';
+import { createContext, forwardRef, useContext, type ReactNode } from 'react';
+import { ScrollView, View, type ScrollViewProps, type StyleProp, type ViewStyle } from 'react-native';
 
-export const SwipeCtx = createContext<PanGesture | null>(null);
-
-export const SwipeScrollView = forwardRef<React.ComponentRef<typeof RNScrollView>, ScrollViewProps>(
+/** Обычная вертикальная прокрутка (имя оставлено, чтобы не трогать экраны). */
+export const SwipeScrollView = forwardRef<React.ComponentRef<typeof ScrollView>, ScrollViewProps>(
   function SwipeScrollView(props, ref) {
-    const root = useContext(SwipeCtx);
-    return <ScrollView ref={ref} {...props} simultaneousWith={root ?? undefined} />;
+    return <ScrollView ref={ref} {...props} />;
   },
 );
 
-/** Для ползунков и прочего, что двигают пальцем вбок: такое движение не листает экраны. */
-export function useNoSwipe() {
-  return useMemo(() => Gesture.Native().shouldActivateOnStart(true).disallowInterruption(true), []);
+// ── Временно запретить листание экранов (пока двигают ползунок или тащат строку) ──
+export const PagerLockCtx = createContext<(on: boolean) => void>(() => {});
+export const usePagerLock = () => useContext(PagerLockCtx);
+
+/** Обёртка для ползунков: пока палец на них, экраны не листаются. */
+export function NoSwipe({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  const lock = usePagerLock();
+  return (
+    <View
+      style={style}
+      onTouchStart={() => lock(true)}
+      onTouchEnd={() => lock(false)}
+      onTouchCancel={() => lock(false)}
+    >
+      {children}
+    </View>
+  );
 }
 
 // ── Пока листаешь экран, нажатия на строки не срабатывают ──
-// Строка едет вместе с пальцем, и без этой проверки отпускание пальца
-// считалось бы нажатием на песню.
 let swiping = false;
 let swipeEndedAt = 0;
 export function markSwipe(on: boolean) {
+  if (swiping === on) return;
   swiping = on;
   if (!on) swipeEndedAt = Date.now();
 }

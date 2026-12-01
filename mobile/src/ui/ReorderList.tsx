@@ -11,6 +11,7 @@ import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
 import { C } from './theme';
 import { useReorderScroll } from './ReorderScroll';
+import { usePagerLock } from '../nav/swipe';
 
 type Props<T> = {
   items: T[];
@@ -70,6 +71,7 @@ export function ReorderList<T>({ items, keyOf, renderRow, onReorder }: Props<T>)
 
   // ── Автопрокрутка у края (обычный JavaScript, раз в кадр) ──
   const sc = useReorderScroll();
+  const lockPager = usePagerLock(); // пока тащат строку, экраны не листаются
   const finger = useRef(0);
   const startOff = useRef(0);
   const raf = useRef<number | null>(null);
@@ -96,6 +98,7 @@ export function ReorderList<T>({ items, keyOf, renderRow, onReorder }: Props<T>)
     raf.current = requestAnimationFrame(tick);
   };
   const onStart = () => {
+    lockPager(true);
     startOff.current = sc ? sc.getOffset() : 0;
     extra.value = 0;
     tY.current = 0;
@@ -106,6 +109,7 @@ export function ReorderList<T>({ items, keyOf, renderRow, onReorder }: Props<T>)
     if (t !== undefined) tY.current = t;
   };
   const onEnd = () => {
+    lockPager(false);
     if (raf.current != null) cancelAnimationFrame(raf.current);
     raf.current = null;
   };
