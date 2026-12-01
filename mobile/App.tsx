@@ -95,6 +95,10 @@ function Screens() {
   const ref = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const [locked, setLocked] = useState(false);
   const lock = useCallback((on: boolean) => setLocked(on), []);
+  // Запрет листания никогда не «залипает»: снимается при любом отпускании
+  // пальца и при любом переходе между экранами.
+  const unlock = () => setLocked(false);
+  useEffect(unlock, [nav.screen, nav.playlistId, nav.songId, nav.preview]);
 
   // При каждом переходе ставим ленту на текущий экран в том же кадре, где
   // меняется набор экранов (иначе на миг мелькнул бы соседний).
@@ -126,7 +130,7 @@ function Screens() {
 
   return (
     <PagerLockCtx.Provider value={lock}>
-      <View style={styles.flex}>
+      <View style={styles.flex} onTouchEndCapture={unlock} onTouchCancelCapture={unlock}>
         <ScrollView
           ref={ref}
           horizontal

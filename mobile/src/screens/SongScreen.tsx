@@ -151,11 +151,25 @@ export function SongScreen() {
     setTextScroll(!on);
   };
   const [textScroll, setTextScroll] = useState(true);
-  const fingers = (e: GestureResponderEvent) => e.nativeEvent.touches;
-  const gap = (t: GestureResponderEvent['nativeEvent']['touches']) => Math.hypot(t[0].pageX - t[1].pageX, t[0].pageY - t[1].pageY);
-  const onPinchTouch = (e: GestureResponderEvent) => {
-    const t = fingers(e);
-    if (t.length < 2) return;
+  // Сами считаем пальцы на тексте: iPhone иногда сообщает и о пальце,
+  // который уже убран, — тогда один палец казался щипком и всё замирало.
+  const down = useRef(new Set<string>());
+  const pts = (e: GestureResponderEvent) => e.nativeEvent.touches.filter((t) => down.current.has(String(t.identifier)));
+  const gap = (t: { pageX: number; pageY: number }[]) => Math.hypot(t[0].pageX - t[1].pageX, t[0].pageY - t[1].pageY);
+  const stopPinch = (commit: boolean) => {
+    if (!pinchD0.current) return;
+    pinchD0.current = 0;
+    freeze(false);
+    if (commit) commitZoom(zoom * live.value);
+    else live.value = 1;
+  };
+  const onPinchStart = (e: GestureResponderEvent) => {
+    e.nativeEvent.changedTouches.forEach((t) => down.current.add(String(t.identifier)));
+    onPinchMove(e);
+  };
+  const onPinchMove = (e: GestureResponderEvent) => {
+    const t = pts(e);
+    if (down.current.size < 2 || t.length < 2) return;
     if (!pinchD0.current) {
       pinchD0.current = gap(t) || 1;
       freeze(true);
@@ -165,11 +179,13 @@ export function SongScreen() {
     live.value = Math.min(ZOOM_MAX / zoom, Math.max(ZOOM_MIN / zoom, gap(t) / pinchD0.current));
   };
   const onPinchEnd = (e: GestureResponderEvent) => {
-    if (!pinchD0.current || fingers(e).length >= 2) return;
-    pinchD0.current = 0;
-    freeze(false);
-    commitZoom(zoom * live.value);
+    e.nativeEvent.changedTouches.forEach((t) => down.current.delete(String(t.identifier)));
+    if (e.nativeEvent.touches.length === 0) down.current.clear();
+    if (down.current.size < 2) stopPinch(true);
   };
+  const onPinchCancel = () => { down.current.clear(); stopPinch(true); };
+  // Новая песня — никаких «зависших» пальцев и замороженной прокрутки
+  useEffect(() => { down.current.clear(); stopPinch(false); setTextScroll(true); }, [nav.songId, nav.preview]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pinchStyle = useAnimatedStyle(() => ({ transform: [{ scale: live.value }] }));
   const [badgeZoom, setBadgeZoom] = useState(zoom);
@@ -288,10 +304,10 @@ export function SongScreen() {
       {/* Текст песни */}
       <View
         style={styles.flex}
-        onTouchStart={onPinchTouch}
-        onTouchMove={onPinchTouch}
+        onTouchStart={onPinchStart}
+        onTouchMove={onPinchMove}
         onTouchEnd={onPinchEnd}
-        onTouchCancel={onPinchEnd}
+        onTouchCancel={onPinchCancel}
       >
           <SwipeScrollView
             ref={scrollRef}
