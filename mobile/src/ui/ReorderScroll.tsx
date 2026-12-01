@@ -4,8 +4,7 @@
 
 import { createContext, useContext, useMemo, useRef, type ReactNode } from 'react';
 import { ScrollView, View, type ScrollViewProps } from 'react-native';
-import { GestureDetector } from 'react-native-gesture-handler';
-import { useScrollWithSwipe } from '../nav/swipe';
+import { SwipeScrollView } from '../nav/swipe';
 
 export type ReorderScrollCtx = {
   /** Сколько сейчас прокручено */
@@ -22,7 +21,6 @@ export const useReorderScroll = () => useContext(Ctx);
 export function ReorderScrollView({ bottomInset = 0, children, onScroll, ...rest }: ScrollViewProps & {
   bottomInset?: number; children: ReactNode;
 }) {
-  const swipeScroll = useScrollWithSwipe();
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const box = useRef<React.ComponentRef<typeof View>>(null);
   const off = useRef(0);
@@ -54,8 +52,7 @@ export function ReorderScrollView({ bottomInset = 0, children, onScroll, ...rest
   return (
     <Ctx.Provider value={ctx}>
       <View ref={box} style={{ flex: 1 }} onLayout={remeasure} collapsable={false}>
-        <GestureDetector gesture={swipeScroll}>
-        <ScrollView
+        <SwipeScrollView
           ref={scroll}
           scrollEventThrottle={16}
           onScroll={(e) => { off.current = e.nativeEvent.contentOffset.y; onScroll?.(e); }}
@@ -63,8 +60,7 @@ export function ReorderScrollView({ bottomInset = 0, children, onScroll, ...rest
           {...rest}
         >
           {children}
-        </ScrollView>
-        </GestureDetector>
+        </SwipeScrollView>
       </View>
     </Ctx.Provider>
   );

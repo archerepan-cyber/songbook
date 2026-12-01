@@ -1,22 +1,19 @@
-// Общий свайп между экранами и прокрутка списков работают ОДНОВРЕМЕННО.
-// Без этого прокрутка забирала движение пальца себе и свайп с середины экрана
-// почти не срабатывал. Каждая прокручиваемая область оборачивается в
-// <GestureDetector gesture={useScrollWithSwipe()}>.
+// Общий свайп между экранами и прокрутка работают ОДНОВРЕМЕННО.
+// Все прокручиваемые области — <SwipeScrollView> (прокрутка из библиотеки жестов,
+// объявленная одновременной со свайпом). Обычный ScrollView забирал палец себе.
 
-import { createContext, useContext, useMemo } from 'react';
-import { Gesture } from 'react-native-gesture-handler';
+import { createContext, forwardRef, useContext, useMemo } from 'react';
+import type { ScrollView as RNScrollView, ScrollViewProps } from 'react-native';
+import { Gesture, ScrollView, type PanGesture } from 'react-native-gesture-handler';
 
-type PanG = ReturnType<typeof Gesture.Pan>;
+export const SwipeCtx = createContext<PanGesture | null>(null);
 
-export const SwipeCtx = createContext<PanG | null>(null);
-
-export function useScrollWithSwipe() {
-  const root = useContext(SwipeCtx);
-  return useMemo(() => {
-    const g = Gesture.Native();
-    return root ? g.simultaneousWithExternalGesture(root) : g;
-  }, [root]);
-}
+export const SwipeScrollView = forwardRef<React.ComponentRef<typeof RNScrollView>, ScrollViewProps>(
+  function SwipeScrollView(props, ref) {
+    const root = useContext(SwipeCtx);
+    return <ScrollView ref={ref} {...props} simultaneousWith={root ?? undefined} />;
+  },
+);
 
 /** Для ползунков и прочего, что двигают пальцем вбок: такое движение не листает экраны. */
 export function useNoSwipe() {

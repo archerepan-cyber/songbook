@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
-import { useNoSwipe, useScrollWithSwipe } from '../nav/swipe';
+import { useNoSwipe, SwipeScrollView } from '../nav/swipe';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Slider from '@react-native-community/slider';
 import * as ImagePicker from 'expo-image-picker';
@@ -25,7 +25,6 @@ export function SettingsScreen() {
   const app = useAppState();
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const swipeScroll = useScrollWithSwipe();
   const noSwipe0 = useNoSwipe(); // ползунки не листают экран
   const noSwipe1 = useNoSwipe();
   const bg = app.prefs.bg;
@@ -69,8 +68,7 @@ export function SettingsScreen() {
   return (
     <View style={styles.root}>
       <Header title="Настройки" />
-      <GestureDetector gesture={swipeScroll}>
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 16, paddingBottom: insets.bottom + TAB_H + 20 }}>
+      <SwipeScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 16, paddingBottom: insets.bottom + TAB_H + 20 }}>
         <SectionLabel style={styles.label}>Фон приложения</SectionLabel>
         <View style={styles.presets}>
           {PRESETS.map(([c]) => (
@@ -124,8 +122,7 @@ export function SettingsScreen() {
           <Text style={[styles.btnTxt, { color: C.text2 }]}>📋 Скопировать резервную копию</Text>
         </Pressable>
         <Text style={styles.small}>{pluralSongs(app.songs.length)} · плейлистов: {app.playlists.length}</Text>
-      </ScrollView>
-      </GestureDetector>
+      </SwipeScrollView>
     </View>
   );
 }

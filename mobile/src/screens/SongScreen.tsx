@@ -1,6 +1,6 @@
 // Экран песни: панель аккордов, текст, суфлёр, зум двумя пальцами, правка
 
-import { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView, Platform, type NativeScrollEvent, type NativeSyntheticEvent, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
@@ -14,7 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 import type { Song } from '../types';
 import { setPrefs, toggleFav, updateSong, useAppState } from '../store/store';
 import { goBack, useNav } from '../nav/nav';
-import { SwipeCtx, useScrollWithSwipe } from '../nav/swipe';
+import { SwipeScrollView } from '../nav/swipe';
 import { autoFormatLyrics, parseLyrics } from '../utils/lyrics';
 import { clamp } from '../utils/misc';
 import { C, TAB_H, useTheme } from '../ui/theme';
@@ -142,15 +142,11 @@ export function SongScreen() {
   };
   const startPinch = () => { setPinching(true); setBadge(true); if (badgeTimer.current) clearTimeout(badgeTimer.current); };
 
-  const rootSwipe = useContext(SwipeCtx);
-  // Щипок не должен отбирать у общего свайпа одиночное касание
-  const pinchBase = Gesture.Pinch();
-  const pinch = (rootSwipe ? pinchBase.simultaneousWithExternalGesture(rootSwipe) : pinchBase)
+  const pinch = Gesture.Pinch()
     .onStart(() => { scheduleOnRN(startPinch); })
     .onUpdate((e) => { live.value = clamp(e.scale, ZOOM_MIN / zoom, ZOOM_MAX / zoom); })
     .onEnd(() => { scheduleOnRN(commitZoom, zoom * live.value); });
 
-  const swipeScroll = useScrollWithSwipe(); // свайп «назад» с середины экрана
 
   const pinchStyle = useAnimatedStyle(() => ({ transform: [{ scale: live.value }] }));
   const [badgeZoom, setBadgeZoom] = useState(zoom);
@@ -269,8 +265,7 @@ export function SongScreen() {
       {/* Текст песни */}
       <GestureDetector gesture={pinch}>
         <View style={styles.flex}>
-          <GestureDetector gesture={swipeScroll}>
-          <ScrollView
+          <SwipeScrollView
             ref={scrollRef}
             onScroll={onScroll}
             onScrollBeginDrag={() => { dragging.current = true; }}
@@ -301,8 +296,7 @@ export function SongScreen() {
                 <Pressable onPress={openMetaEdit}><Text style={styles.noLyrics}>Текста нет. Нажмите, чтобы добавить ✎</Text></Pressable>
               ) : null}
             </Animated.View>
-          </ScrollView>
-          </GestureDetector>
+          </SwipeScrollView>
 
           {barHidden && !metaEdit ? <Pressable style={styles.showZone} onPress={() => setBarHidden(false)} /> : null}
 

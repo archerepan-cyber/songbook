@@ -5,7 +5,7 @@ import { BackHandler, ImageBackground, Pressable, StyleSheet, Text, View, useWin
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { StatusBar } from 'expo-status-bar';
-import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
+import { GestureDetector, GestureHandlerRootView, usePanGesture } from 'react-native-gesture-handler';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -100,20 +100,22 @@ function Screens() {
 
   const finish = (dir: 'left' | 'right') => { swipe(dir); };
 
-  const pan = useMemo(() => Gesture.Pan()
-    .maxPointers(1)
-    .activeOffsetX([-15, 15])
-    .failOffsetY([-20, 20])
-    // Только если экран реально ехал: обычный тап тоже проходит через onFinalize
-    .onFinalize(() => { if (marked.value) { marked.value = false; scheduleOnRN(markSwipe, false); } })
-    .onUpdate((e) => {
+  // Новый способ жестов (библиотека жестов v3): прокрутки списков и текста
+  // объявлены «одновременными» с этим свайпом, поэтому он ловится с любого места.
+  const pan = usePanGesture({
+    maxPointers: 1,
+    activeOffsetX: [-15, 15],
+    failOffsetY: [-20, 20],
+    onUpdate: (e) => {
+      'worklet';
       if (!marked.value) { marked.value = true; scheduleOnRN(markSwipe, true); } // идёт свайп — нажатия не считаются
       let x = e.translationX;
       if (x > 0 && !canPrev.value) x = x * 0.15;  // некуда — лёгкое сопротивление
       if (x < 0 && !canNext.value) x = x * 0.15;
       tx.value = x;
-    })
-    .onEnd((e) => {
+    },
+    onDeactivate: (e) => {
+      'worklet';
       const w = wSV.value;
       const goPrev = canPrev.value && (e.translationX > w / 3 || (e.velocityX > 500 && e.translationX > 20));
       const goNext = canNext.value && (e.translationX < -w / 3 || (e.velocityX < -500 && e.translationX < -20));
@@ -124,7 +126,13 @@ function Screens() {
       } else {
         tx.value = withTiming(0, { duration: 180 });
       }
-    }), []); // eslint-disable-line react-hooks/exhaustive-deps
+    },
+    // Только если экран реально ехал: обычный тап тоже проходит через onFinalize
+    onFinalize: () => {
+      'worklet';
+      if (marked.value) { marked.value = false; scheduleOnRN(markSwipe, false); }
+    },
+  });
 
   const curStyle = useAnimatedStyle(() => ({ transform: [{ translateX: tx.value }] }));
   const prevStyle = useAnimatedStyle(() => ({ transform: [{ translateX: tx.value - wSV.value }] }));
