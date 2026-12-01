@@ -2,14 +2,11 @@
 
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
+  KeyboardAvoidingView, Platform, type NativeScrollEvent, type NativeSyntheticEvent, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, {
-  scrollTo, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useFrameCallback,
-  useSharedValue, withTiming,
-} from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { useKeepAwake } from 'expo-keep-awake';
 import { Ionicons } from '@expo/vector-icons';
@@ -67,48 +64,58 @@ export function SongScreen() {
   // ── Суфлёр ──
   const [running, setRunning] = useState(false);
   const speed = app.prefs.speed;
-  const scrollRef = useAnimatedRef<Animated.ScrollView>();
-  const offset = useSharedValue(0);
-  const maxOffset = useSharedValue(0);
-  const rate = useSharedValue(pxPerMs(speed));
-  const isRunning = useSharedValue(false);
-  const dragging = useSharedValue(false);
-  useEffect(() => { rate.value = pxPerMs(speed); }, [speed, rate]);
+  // Суфлёр и прокрутка — на обычном JS (requestAnimationFrame), как автопрокрутка
+  // в списках. Анимационные useFrameCallback/scrollTo не используем: они роняли
+  // Expo Go и мешали свайпу «назад».
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const offset = useRef(0);
+  const maxOffset = useRef(0);
+  const dragging = useRef(false);
+  const speedRef = useRef(speed);
+  speedRef.current = speed;
 
-  const setRun = (on: boolean) => { setRunning(on); isRunning.value = on; };
+  const setRun = (on: boolean) => { setRunning(on); };
 
   // Длину текста знаем сразу, а не только после ручной прокрутки
   const sizes = useRef({ content: 0, view: 0 });
-  const updateMax = () => { maxOffset.value = Math.max(0, sizes.current.content - sizes.current.view); };
-  const stopFromUI = () => setRunning(false);
+  const updateMax = () => { maxOffset.current = Math.max(0, sizes.current.content - sizes.current.view); };
 
-  useFrameCallback((frame) => {
-    'worklet';
-    if (!isRunning.value || dragging.value) return;
-    const dt = Math.min(frame.timeSincePreviousFrame ?? 16, 100);
-    offset.value += rate.value * dt;
-    if (offset.value >= maxOffset.value) {
-      offset.value = maxOffset.value;
-      isRunning.value = false;
-      scheduleOnRN(stopFromUI);
-    }
-    scrollTo(scrollRef, 0, offset.value, false);
-  });
+  useEffect(() => {
+    if (!running) return;
+    let raf = 0;
+    let last = 0;
+    const tick = (t: number) => {
+      const dt = last ? Math.min(t - last, 100) : 16;
+      last = t;
+      if (!dragging.current) {
+        offset.current += pxPerMs(speedRef.current) * dt;
+        if (offset.current >= maxOffset.current) {
+          offset.current = maxOffset.current;
+          scrollRef.current?.scrollTo({ y: offset.current, animated: false });
+          setRunning(false);
+          return;
+        }
+        scrollRef.current?.scrollTo({ y: offset.current, animated: false });
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [running]);
 
-  const onScroll = useAnimatedScrollHandler({
-    onScroll: (e) => {
-      if (!isRunning.value || dragging.value) offset.value = e.contentOffset.y;
-      maxOffset.value = Math.max(0, e.contentSize.height - e.layoutMeasurement.height);
-    },
-    onBeginDrag: () => { dragging.value = true; },
-    onMomentumEnd: (e) => { dragging.value = false; offset.value = e.contentOffset.y; },
-    onEndDrag: (e) => { dragging.value = false; offset.value = e.contentOffset.y; },
-  });
+  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const ne = e.nativeEvent;
+    if (!running || dragging.current) offset.current = ne.contentOffset.y;
+    maxOffset.current = Math.max(0, ne.contentSize.height - ne.layoutMeasurement.height);
+  };
+  const onDragEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    dragging.current = false; offset.current = e.nativeEvent.contentOffset.y;
+  };
 
   // Новая песня → наверх, суфлёр стоп
   useEffect(() => {
     setRun(false);
-    offset.value = 0;
+    offset.current = 0;
     scrollRef.current?.scrollTo({ y: 0, animated: false });
     setBarHidden(false);
     setChordsEdit(false);
@@ -128,7 +135,7 @@ export function SongScreen() {
     setPinching(false);
     setPrefs({ zoom: next });
     // Держим то же место текста на экране
-    requestAnimationFrame(() => scrollRef.current?.scrollTo({ y: offset.value * ratio, animated: false }));
+    requestAnimationFrame(() => scrollRef.current?.scrollTo({ y: offset.current * ratio, animated: false }));
     if (badgeTimer.current) clearTimeout(badgeTimer.current);
     badgeTimer.current = setTimeout(() => setBadge(false), 1500);
     if (next > 1.01) { closeEditorsOnZoom(); }
@@ -263,9 +270,12 @@ export function SongScreen() {
       <GestureDetector gesture={pinch}>
         <View style={styles.flex}>
           <GestureDetector gesture={swipeScroll}>
-          <Animated.ScrollView
+          <ScrollView
             ref={scrollRef}
             onScroll={onScroll}
+            onScrollBeginDrag={() => { dragging.current = true; }}
+            onScrollEndDrag={onDragEnd}
+            onMomentumScrollEnd={onDragEnd}
             scrollEventThrottle={16}
             onContentSizeChange={(_, h) => { sizes.current.content = h; updateMax(); }}
             onLayout={(e) => { sizes.current.view = e.nativeEvent.layout.height; updateMax(); }}
@@ -291,7 +301,7 @@ export function SongScreen() {
                 <Pressable onPress={openMetaEdit}><Text style={styles.noLyrics}>Текста нет. Нажмите, чтобы добавить ✎</Text></Pressable>
               ) : null}
             </Animated.View>
-          </Animated.ScrollView>
+          </ScrollView>
           </GestureDetector>
 
           {barHidden && !metaEdit ? <Pressable style={styles.showZone} onPress={() => setBarHidden(false)} /> : null}
