@@ -5,7 +5,7 @@ import {
   KeyboardAvoidingView, Platform, type NativeScrollEvent, type NativeSyntheticEvent, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { GestureDetector, usePinchGesture } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { useKeepAwake } from 'expo-keep-awake';
@@ -142,10 +142,16 @@ export function SongScreen() {
   };
   const startPinch = () => { setPinching(true); setBadge(true); if (badgeTimer.current) clearTimeout(badgeTimer.current); };
 
-  const pinch = Gesture.Pinch()
-    .onStart(() => { scheduleOnRN(startPinch); })
-    .onUpdate((e) => { live.value = clamp(e.scale, ZOOM_MIN / zoom, ZOOM_MAX / zoom); })
-    .onEnd(() => { scheduleOnRN(commitZoom, zoom * live.value); });
+  // Щипок — тем же новым способом жестов, что свайп и прокрутка
+  // (старый и новый способы вместе блокировали касания текста целиком).
+  const pinch = usePinchGesture({
+    onActivate: () => { 'worklet'; scheduleOnRN(startPinch); },
+    onUpdate: (e) => {
+      'worklet';
+      live.value = Math.min(ZOOM_MAX / zoom, Math.max(ZOOM_MIN / zoom, e.scale));
+    },
+    onDeactivate: () => { 'worklet'; scheduleOnRN(commitZoom, zoom * live.value); },
+  });
 
 
   const pinchStyle = useAnimatedStyle(() => ({ transform: [{ scale: live.value }] }));

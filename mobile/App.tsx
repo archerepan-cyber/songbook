@@ -104,8 +104,9 @@ function Screens() {
   // объявлены «одновременными» с этим свайпом, поэтому он ловится с любого места.
   const pan = usePanGesture({
     maxPointers: 1,
-    activeOffsetX: [-15, 15],
-    failOffsetY: [-20, 20],
+    activeOffsetX: [-12, 12],
+    failOffsetY: [-30, 30],     // палец может идти чуть наискосок
+    cancelsJSResponder: true,   // начался свайп — нажатие на строку сразу отменяется
     onUpdate: (e) => {
       'worklet';
       if (!marked.value) { marked.value = true; scheduleOnRN(markSwipe, true); } // идёт свайп — нажатия не считаются
