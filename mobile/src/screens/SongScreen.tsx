@@ -1,6 +1,6 @@
 // Экран песни: панель аккордов, текст, суфлёр, зум двумя пальцами, правка
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
@@ -17,7 +17,7 @@ import { Ionicons } from '@expo/vector-icons';
 import type { Song } from '../types';
 import { setPrefs, toggleFav, updateSong, useAppState } from '../store/store';
 import { goBack, useNav } from '../nav/nav';
-import { useScrollWithSwipe } from '../nav/swipe';
+import { SwipeCtx, useScrollWithSwipe } from '../nav/swipe';
 import { autoFormatLyrics, parseLyrics } from '../utils/lyrics';
 import { clamp } from '../utils/misc';
 import { C, TAB_H, useTheme } from '../ui/theme';
@@ -135,7 +135,10 @@ export function SongScreen() {
   };
   const startPinch = () => { setPinching(true); setBadge(true); if (badgeTimer.current) clearTimeout(badgeTimer.current); };
 
-  const pinch = Gesture.Pinch()
+  const rootSwipe = useContext(SwipeCtx);
+  // Щипок не должен отбирать у общего свайпа одиночное касание
+  const pinchBase = Gesture.Pinch();
+  const pinch = (rootSwipe ? pinchBase.simultaneousWithExternalGesture(rootSwipe) : pinchBase)
     .onStart(() => { scheduleOnRN(startPinch); })
     .onUpdate((e) => { live.value = clamp(e.scale, ZOOM_MIN / zoom, ZOOM_MAX / zoom); })
     .onEnd(() => { scheduleOnRN(commitZoom, zoom * live.value); });
