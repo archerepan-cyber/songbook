@@ -95,7 +95,8 @@ function Screens() {
     .maxPointers(1)
     .activeOffsetX([-15, 15])
     .failOffsetY([-20, 20])
-    .onFinalize(() => { marked.value = false; scheduleOnRN(markSwipe, false); })
+    // Только если экран реально ехал: обычный тап тоже проходит через onFinalize
+    .onFinalize(() => { if (marked.value) { marked.value = false; scheduleOnRN(markSwipe, false); } })
     .onUpdate((e) => {
       if (!marked.value) { marked.value = true; scheduleOnRN(markSwipe, true); } // идёт свайп — нажатия не считаются
       let x = e.translationX;
