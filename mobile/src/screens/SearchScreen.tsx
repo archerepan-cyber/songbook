@@ -118,9 +118,9 @@ export function SearchScreen() {
               </View>
             </View>
             <Pressable onPress={guard(() => openPreview(found))}>
-              <ScrollView style={styles.cardLyrics} nestedScrollEnabled>
+              <SwipeScrollView style={styles.cardLyrics} nestedScrollEnabled>
                 <Text style={styles.cardLyricsTxt}>{found.lyrics}</Text>
-              </ScrollView>
+              </SwipeScrollView>
               <Text style={styles.previewHint}>Нажмите на текст, чтобы открыть целиком</Text>
             </Pressable>
             <View style={styles.cardActions}>

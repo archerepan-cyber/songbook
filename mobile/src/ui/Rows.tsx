@@ -20,7 +20,9 @@ const click = () => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch
  * песня — сжимается до 0,96 и подсвечивается, плейлист — сжимается до 0,97
  * и бледнеет. Удержание (меню, перетаскивание) — в ReorderList.
  */
-function PressRow({ kind, onPress, onLongPress, children }: { kind: 'song' | 'pl'; onPress: () => void; onLongPress: () => void; children: ReactNode }) {
+function PressRow({ kind, onPress, onLongPress, handle, children }: {
+  kind: 'song' | 'pl'; onPress: () => void; onLongPress: () => void; handle?: ReactNode; children: ReactNode;
+}) {
   const v = useRef(new Animated.Value(0)).current; // 0 — отпущено, 1 — нажато
   const go = (to: number) => Animated.timing(v, {
     toValue: to, duration: to ? 100 : kind === 'song' ? 200 : 100, easing: Easing.ease, useNativeDriver: true,
@@ -32,12 +34,17 @@ function PressRow({ kind, onPress, onLongPress, children }: { kind: 'song' | 'pl
   const pressIn = () => { go(1); unsub.current?.(); unsub.current = onSwipeStart(() => { v.stopAnimation(); v.setValue(0); }); };
   const pressOut = () => { unsub.current?.(); unsub.current = null; go(0); };
   return (
-    <Pressable onPress={guard(() => { click(); onPress(); })} onLongPress={guard(() => { buzz(); onLongPress(); })} delayLongPress={500} onPressIn={pressIn} onPressOut={pressOut}>
-      <Animated.View style={[styles.row, { opacity, transform: [{ scale }] }]}>
-        {kind === 'song' ? <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.pressed, { opacity: v }]} /> : null}
-        {children}
-      </Animated.View>
-    </Pressable>
+    <View style={styles.row}>
+      {kind === 'song' ? <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.pressed, { opacity: v }]} /> : null}
+      <Pressable style={styles.flex} onPress={guard(() => { click(); onPress(); })} onLongPress={guard(() => { buzz(); onLongPress(); })} delayLongPress={500} onPressIn={pressIn} onPressOut={pressOut}>
+        <Animated.View style={[styles.inner, { paddingRight: handle ? 0 : 20, opacity, transform: [{ scale }] }]}>
+          {children}
+          {handle ? null : <Text style={styles.arr}>›</Text>}
+        </Animated.View>
+      </Pressable>
+      {/* «≡» — отдельно от нажимаемой части строки, чтобы не спорить с нажатием */}
+      {handle ? <View style={styles.handleBox}>{handle}</View> : null}
+    </View>
   );
 }
 
@@ -46,7 +53,7 @@ export function PlaylistRow({ pl, count, onPress, onLongPress, onCopy, onDelete,
 }) {
   const desc = [pl.desc, count ? pluralSongs(count) : ''].filter(Boolean).join(' · ');
   return (
-    <PressRow kind="pl" onPress={onPress} onLongPress={onLongPress}>
+    <PressRow kind="pl" onPress={onPress} onLongPress={onLongPress} handle={handle}>
       <PlaylistCover pl={pl} />
       <View style={styles.info}>
         <Text style={styles.plName} numberOfLines={1}>{pl.name}</Text>
@@ -56,7 +63,6 @@ export function PlaylistRow({ pl, count, onPress, onLongPress, onCopy, onDelete,
         <Feather name="copy" size={17} color={C.text3} />
       </Pressable>
       <DelBtn onPress={onDelete} />
-      {handle ?? <Text style={styles.arr}>›</Text>}
     </PressRow>
   );
 }
@@ -65,14 +71,13 @@ export function SongRow({ song, pl, fav, onPress, onLongPress, onDelete, handle 
   song: Song; pl?: Playlist; fav: boolean; onPress: () => void; onLongPress: () => void; onDelete: () => void; handle?: ReactNode;
 }) {
   return (
-    <PressRow kind="song" onPress={onPress} onLongPress={onLongPress}>
+    <PressRow kind="song" onPress={onPress} onLongPress={onLongPress} handle={handle}>
       <SongCover song={song} pl={pl} />
       <View style={styles.info}>
         <Text style={styles.songName} numberOfLines={1}>{song.title}{fav ? ' ♥' : ''}</Text>
         {song.artist ? <Text style={[styles.sub, { marginTop: 2 }]}>{song.artist}</Text> : null}
       </View>
       <DelBtn onPress={onDelete} />
-      {handle ?? <Text style={styles.arr}>›</Text>}
     </PressRow>
   );
 }
@@ -89,7 +94,10 @@ function DelBtn({ onPress }: { onPress: () => void }) {
 export const Separator = () => <View style={styles.sep} />;
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 20, paddingVertical: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.sep },
+  row: { flexDirection: 'row', alignItems: 'center', borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.sep },
+  flex: { flex: 1 },
+  inner: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingLeft: 20, paddingVertical: 10 },
+  handleBox: { paddingRight: 20 },
   pressed: { backgroundColor: 'rgba(255,255,255,0.06)' },
   info: { flex: 1, minWidth: 0 },
   plName: { color: C.text, fontSize: 16, fontWeight: '600' },

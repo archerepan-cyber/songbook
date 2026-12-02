@@ -1,14 +1,14 @@
 // Корень приложения: фон, экраны, таб-бар, свайпы, шторки
 
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Animated, BackHandler, Easing, ImageBackground, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
+import { Animated, BackHandler, Easing, ImageBackground, Pressable, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { GestureDetector, GestureHandlerRootView, usePanGesture } from 'react-native-gesture-handler';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
 import { loadState, useAppState, useLoaded } from './src/store/store';
-import { PagerLockCtx, isSwipeEditing, markSwipe } from './src/nav/swipe';
+import { PagerLockCtx, SwipeCtx, isSwipeEditing, markSwipe } from './src/nav/swipe';
 import { canGoBack, getNav, goBack, openTab, swipe, swipeTarget, tabOf, useNav, type Screen, type Tab } from './src/nav/nav';
 import { C, TAB_H, ThemeContext, themeFromPrefs, useTheme } from './src/ui/theme';
 import { ToastHost } from './src/ui/Toast';
@@ -80,92 +80,68 @@ function Screens() {
   }, [sheet.kind]);
 
   // ── Свайп как на сайте ──
-  // Касания только «подсматриваем», ничего не перехватывая. Направление
-  // решается после первых 8 точек: вбок — свайп, вверх-вниз — прокрутка.
-  // Отпустил палец дальше 50 точек вбок — текущий экран за 0,2 с
-  // быстро растворяется, затем открывается соседний (новый — сразу целиком).
-  const t = useRef({ sx: 0, sy: 0, lx: 0, ly: 0, axis: null as 'x' | 'y' | null, dragging: false, blocked: false });
-  const lock = useCallback((on: boolean) => { if (on) { t.current.blocked = true; t.current.dragging = false; markSwipe(false); } }, []);
+  // Настоящий жест «вбок», который работает одновременно с прокрутками
+  // (раньше прокрутка отбирала палец, и свайп срабатывал через раз).
+  // Палец пошёл вбок — нажатие на строку под ним сразу отменяется.
+  // Отпустил дальше 50 точек вбок — экран мгновенно гаснет и открывается
+  // соседний. Ползунки, «≡», щипок и правка текста свайп не запускают.
+  const blocked = useRef(false);
+  const lock = useCallback((on: boolean) => { if (on) blocked.current = true; }, []);
 
   const fade = useRef(new Animated.Value(1)).current;
-  const [fading, setFading] = useState<{ from: Screen; dir: 'left' | 'right' } | null>(null);
-  useEffect(() => {
-    if (!fading) return;
-    fade.setValue(1);
-    const anim = Animated.timing(fade, { toValue: 0, duration: 90, easing: Easing.ease, useNativeDriver: true });
-    anim.start(() => swipe(fading.dir));
-    return () => anim.stop();
-  }, [fading, fade]);
-  // Перешли на новый экран — старый уже скрыт, возвращаем ему видимость
-  useEffect(() => { setFading(null); fade.setValue(1); }, [nav.screen, nav.playlistId, nav.songId, nav.preview, fade]);
+  const busy = useRef(false);
+  // Новый экран показан — возвращаем видимость (в том же кадре)
+  useLayoutEffect(() => { busy.current = false; fade.setValue(1); }, [nav.screen, nav.playlistId, nav.songId, nav.preview, fade]);
 
-  const onStart = (e: GestureResponderEvent) => {
-    const g = t.current;
-    const touches = e.nativeEvent.touches;
-    const p = touches[0] ?? e.nativeEvent;
-    g.sx = g.lx = p.pageX; g.sy = g.ly = p.pageY;
-    g.axis = null; g.dragging = false;
-    g.blocked = touches.length > 1; // второй палец (щипок) — не свайп
-    if (g.blocked) markSwipe(false);
-  };
-  const onMove = (e: GestureResponderEvent) => {
-    const g = t.current;
-    const touches = e.nativeEvent.touches;
-    if (touches.length > 1) { g.blocked = true; g.dragging = false; markSwipe(false); return; }
-    if (g.blocked || !touches[0]) return;
-    g.lx = touches[0].pageX; g.ly = touches[0].pageY;
-    const dx = g.lx - g.sx, dy = g.ly - g.sy;
-    if (!g.axis && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) g.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
-    if (g.axis !== 'x' || g.dragging) return;
-    const n = getNav();
-    if (dx > 0 && swipeTarget('right', n)) g.dragging = true;
-    if (dx < 0 && swipeTarget('left', n)) g.dragging = true;
-    if (g.dragging) markSwipe(true); // нажатие на строку под пальцем не сработает
-  };
-  const onEnd = (e: GestureResponderEvent, cancelled: boolean) => {
-    const g = t.current;
-    if (!g.dragging || g.blocked) { g.axis = null; g.dragging = false; return; }
-    g.dragging = false; g.axis = null;
+  const finish = (dx: number, dy: number) => {
     markSwipe(false);
-    if (isSwipeEditing() || fading) return;
-    // Если касание отобрала система — берём последнее известное положение пальца
-    const p = cancelled ? null : e.nativeEvent.changedTouches[0];
-    const dx = (p ? p.pageX : g.lx) - g.sx;
-    const dy = (p ? p.pageY : g.ly) - g.sy;
+    if (blocked.current || busy.current || isSwipeEditing()) return;
     if (Math.abs(dx) <= 50 || Math.abs(dy) > Math.abs(dx)) return;
     const dir = dx > 0 ? 'right' : 'left';
     if (!swipeTarget(dir, getNav())) return;
-    setFading({ from: getNav().screen, dir });
+    busy.current = true;
+    Animated.timing(fade, { toValue: 0, duration: 60, easing: Easing.ease, useNativeDriver: true })
+      .start(() => swipe(dir));
   };
+
+  const pan = usePanGesture({
+    runOnJS: true,
+    maxPointers: 1,            // два пальца — это щипок, не свайп
+    activeOffsetX: [-12, 12],
+    failOffsetY: [-25, 25],    // ушёл вверх-вниз раньше — это прокрутка
+    cancelsJSResponder: true,  // палец пошёл вбок — строка не нажимается
+    onActivate: () => { if (!blocked.current) markSwipe(true); },
+    onDeactivate: (e) => finish(e.translationX, e.translationY),
+    onFinalize: () => markSwipe(false),
+  });
 
   // Вкладки остаются «живыми» в фоне — поиск и прокрутка не сбрасываются.
   // Виден только текущий экран.
   const slot = (s: Screen, child: ReactNode) => (
-    <Animated.View
-      key={s}
-      style={s === nav.screen ? [styles.flex, fading?.from === s ? { opacity: fade } : null] : styles.hidden}
-    >
-      {child}
-    </Animated.View>
+    <View key={s} style={s === nav.screen ? styles.flex : styles.hidden}>{child}</View>
   );
 
   return (
     <PagerLockCtx.Provider value={lock}>
-      <View
-        style={styles.flex}
-        onTouchStartCapture={onStart}
-        onTouchMoveCapture={onMove}
-        onTouchEndCapture={(e) => onEnd(e, false)}
-        onTouchCancelCapture={(e) => onEnd(e, true)}
-      >
-        {slot('pl', <PlaylistsM />)}
-        {slot('songs', nav.playlistId ? <SongsM key={nav.playlistId} playlistId={nav.playlistId} /> : null)}
-        {slot('rep', <RepertoireM />)}
-        {slot('inet', <SearchM />)}
-        {slot('settings', <SettingsM />)}
-        {nav.screen === 'detail' ? slot('detail', <SongScreen />) : null}
-        {nav.screen === 'detail' ? null : <TabBar active={tabOf(nav.screen)} />}
-      </View>
+    <SwipeCtx.Provider value={pan}>
+      <GestureDetector gesture={pan}>
+        <View
+          style={styles.flex}
+          onTouchStartCapture={(e) => { blocked.current = e.nativeEvent.touches.length > 1; }}
+          onTouchMoveCapture={(e) => { if (e.nativeEvent.touches.length > 1) blocked.current = true; }}
+        >
+          <Animated.View style={[styles.flex, { opacity: fade }]}>
+            {slot('pl', <PlaylistsM />)}
+            {slot('songs', nav.playlistId ? <SongsM key={nav.playlistId} playlistId={nav.playlistId} /> : null)}
+            {slot('rep', <RepertoireM />)}
+            {slot('inet', <SearchM />)}
+            {slot('settings', <SettingsM />)}
+            {nav.screen === 'detail' ? slot('detail', <SongScreen />) : null}
+          </Animated.View>
+          {nav.screen === 'detail' ? null : <TabBar active={tabOf(nav.screen)} />}
+        </View>
+      </GestureDetector>
+    </SwipeCtx.Provider>
     </PagerLockCtx.Provider>
   );
 }

@@ -5,27 +5,39 @@
 // document), поэтому никакие прокрутки, кнопки и ползунки он не перехватывает.
 
 import { createContext, forwardRef, useContext, type ReactNode } from 'react';
-import { ScrollView, View, type ScrollViewProps, type StyleProp, type ViewStyle } from 'react-native';
+import { ScrollView as RNScrollView, View, type ScrollViewProps, type StyleProp, type ViewStyle } from 'react-native';
+import { GestureDetector, ScrollView, useNativeGesture, type PanGesture } from 'react-native-gesture-handler';
 
-/** Обычная вертикальная прокрутка (имя оставлено, чтобы не трогать экраны). */
-export const SwipeScrollView = forwardRef<React.ComponentRef<typeof ScrollView>, ScrollViewProps>(
+/** Жест свайпа между экранами (создаётся в App). */
+export const SwipeCtx = createContext<PanGesture | null>(null);
+
+/**
+ * Вертикальная прокрутка, которая работает ОДНОВРЕМЕННО со свайпом экранов:
+ * повёл вверх-вниз — прокрутка, вбок — свайп. Обычная прокрутка телефона
+ * забирала палец себе, и свайп с середины экрана не срабатывал.
+ */
+export const SwipeScrollView = forwardRef<React.ComponentRef<typeof RNScrollView>, ScrollViewProps>(
   function SwipeScrollView(props, ref) {
-    return <ScrollView ref={ref} {...props} />;
+    const swipe = useContext(SwipeCtx);
+    return <ScrollView ref={ref} {...props} simultaneousWith={swipe ?? undefined} />;
   },
 );
 
-// ── «Это касание не свайп» (ползунок, перетаскивание строки, щипок) ──
+// ── «Это касание не свайп» (ползунок, «≡», щипок) ──
 // Сбрасывается само в начале следующего касания.
 export const PagerLockCtx = createContext<(on: boolean) => void>(() => {});
 export const usePagerLock = () => useContext(PagerLockCtx);
 
-/** Обёртка для ползунков: касание, начатое на них, экраны не листает. */
+/** Обёртка для ползунков: пока палец на них, экраны не листаются и ползунок не отменяется. */
 export function NoSwipe({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const lock = usePagerLock();
+  const own = useNativeGesture({ shouldActivateOnStart: true, disallowInterruption: true });
   return (
-    <View style={style} onTouchStart={() => lock(true)}>
-      {children}
-    </View>
+    <GestureDetector gesture={own}>
+      <View style={style} onTouchStart={() => lock(true)}>
+        {children}
+      </View>
+    </GestureDetector>
   );
 }
 
