@@ -37,7 +37,7 @@ export function confirmDeletePlaylist(id: string) {
 
 export async function copyText(text: string) {
   await Clipboard.setStringAsync(text);
-  toast('Скопировано ✓');
+  toast('Скопировано ✓', 'center');
 }
 
 export function copyPlaylist(id: string) {
