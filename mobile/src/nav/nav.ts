@@ -3,6 +3,7 @@
 
 import { useSyncExternalStore } from 'react';
 import type { FoundSong } from '../types';
+import { getPlaylist } from '../store/store';
 
 export type Tab = 'pl' | 'rep' | 'inet' | 'settings';
 export type Screen = Tab | 'songs' | 'detail';
@@ -47,7 +48,8 @@ export const canGoBack = () => nav.screen === 'detail' || nav.screen === 'songs'
 
 export function goBack() {
   if (nav.screen === 'detail') {
-    const to = nav.preview ? 'inet' : nav.detailReturn;
+    let to = nav.preview ? 'inet' : nav.detailReturn;
+    if (to === 'songs' && !getPlaylist(nav.playlistId)) to = 'pl'; // плейлист пропал (последнее сердечко снято)
     set({ screen: to, songId: null, preview: null, playlistId: to === 'songs' ? nav.playlistId : null });
   } else if (nav.screen === 'songs') {
     set({ screen: 'pl', playlistId: null });

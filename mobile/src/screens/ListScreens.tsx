@@ -1,6 +1,6 @@
 // Экраны со списками: «Плейлисты», «Весь репертуар», песни одного плейлиста
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -8,7 +8,7 @@ import type { Song } from '../types';
 import {
   getPlaylist, looseSongs, playlistSongs, reorderPlaylists, reorderSongs, songPlaylist, useAppState,
 } from '../store/store';
-import { openPlaylist, openSong } from '../nav/nav';
+import { getNav, goBack, openPlaylist, openSong } from '../nav/nav';
 import { openSheet } from '../sheets/sheets';
 import { AddButton, Empty, Header, IconBtn, SearchBar, SectionLabel } from '../ui/common';
 import { PlaylistRow, SongRow } from '../ui/Rows';
@@ -133,6 +133,11 @@ export function SongsScreen({ playlistId }: { playlistId: string }) {
   const tabInset = useTabInset();
   const pad = useBottomPad(70);
   const pl = getPlaylist(playlistId);
+  // Плейлист исчез, пока открыт (сняли последнее сердечко в «Избранном») — назад к плейлистам
+  useEffect(() => {
+    const n = getNav();
+    if (!pl && n.screen === 'songs' && n.playlistId === playlistId) goBack();
+  }, [pl, playlistId]);
   const query = q.toLowerCase().trim();
   const list = (pl ? playlistSongs(s, pl) : s.songs).filter((x) => matches(x, query));
 

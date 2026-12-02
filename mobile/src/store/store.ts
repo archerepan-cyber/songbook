@@ -27,8 +27,16 @@ export const getState = () => state;
 
 // ── Сохранение (с задержкой, чтобы не писать на каждую букву) ──
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
+/** «Избранное» есть ровно тогда, когда есть хоть одно сердечко. */
+function favRule(st: AppState): AppState {
+  const hasPl = st.playlists.some((p) => p.id === FAV_ID);
+  if (!st.favs.length && hasPl) return { ...st, playlists: st.playlists.filter((p) => p.id !== FAV_ID) };
+  if (st.favs.length && !hasPl) return { ...st, favs: [] };
+  return st;
+}
+
 function set(next: Partial<AppState>) {
-  state = { ...state, ...next };
+  state = favRule({ ...state, ...next });
   emit();
   if (saveTimer) clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
@@ -42,8 +50,7 @@ export async function loadState() {
     if (raw) {
       const saved = JSON.parse(raw) as Partial<AppState>;
       state = { ...DEFAULT_STATE, ...saved, prefs: { ...DEFAULT_STATE.prefs, ...(saved.prefs || {}) } };
-      // Нет плейлиста «Избранное» — значит, и сердечек нет
-      if (!state.playlists.some((p) => p.id === FAV_ID) && state.favs.length) state = { ...state, favs: [] };
+      state = favRule(state);
     }
   } catch {}
   loaded = true;
@@ -97,14 +104,11 @@ export function toggleFav(songId: string): boolean {
     set({ favs: state.favs.filter((f) => f !== songId) });
     return false;
   }
-  ensureFavPlaylist();
-  set({ favs: [songId, ...state.favs] });
+  // Первое сердечко — плейлист «Избранное» создаётся вместе с ним
+  const playlists = getPlaylist(FAV_ID) ? state.playlists
+    : [{ id: FAV_ID, name: FAV_NAME, desc: 'Любимые песни', emoji: '❤️', color: '#e8375a', img: '' }, ...state.playlists];
+  set({ playlists, favs: [songId, ...state.favs] });
   return true;
-}
-
-function ensureFavPlaylist() {
-  if (getPlaylist(FAV_ID)) return;
-  set({ playlists: [{ id: FAV_ID, name: FAV_NAME, desc: 'Любимые песни', emoji: '❤️', color: '#e8375a', img: '' }, ...state.playlists] });
 }
 
 // ── Плейлисты ──
@@ -187,7 +191,8 @@ export function importFromWeb(json: string): { songs: number; playlists: number 
     });
   }
   const favList = [...favs].filter((id) => songs.some((s) => s.id === id));
-  if (favList.length && !favPl) {
+  if (!favList.length && favPl) playlists.splice(playlists.indexOf(favPl), 1);
+  else if (favList.length && !favPl) {
     playlists.unshift({ id: FAV_ID, name: FAV_NAME, desc: 'Любимые песни', emoji: '❤️', color: '#e8375a', img: '' });
   }
   // Фон с сайта: { type: 'image' | 'color', value, overlay }
