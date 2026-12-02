@@ -3,9 +3,10 @@
 import { Alert } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 
-import { deletePlaylist, deleteSong, getPlaylist, getSong, getState, playlistSongs } from '../store/store';
+import { deletePlaylist, deleteSong, getPlaylist, getSong, getState, playlistSongs, toggleFav } from '../store/store';
 import { getNav, goBack } from '../nav/nav';
 import { pluralSongs } from '../utils/misc';
+import { FAV_ID } from '../data/defaults';
 import { toast } from './Toast';
 
 export function confirmDeleteSong(id: string) {
@@ -25,11 +26,24 @@ export function confirmDeleteSong(id: string) {
   ]);
 }
 
+/** В «Избранном» крестик убирает песню только из избранного (снимает сердечко), в репертуаре она остаётся. */
+export function confirmUnfav(id: string) {
+  const song = getSong(id);
+  if (!song) return;
+  Alert.alert('Убрать из избранного?', song.title, [
+    { text: 'Отмена', style: 'cancel' },
+    { text: 'Убрать', style: 'destructive', onPress: () => { if (getState().favs.includes(id)) toggleFav(id); toast('Убрано из избранного'); } },
+  ]);
+}
+
 export function confirmDeletePlaylist(id: string) {
   const pl = getPlaylist(id);
   if (!pl) return;
   const cnt = playlistSongs(getState(), pl).length;
-  Alert.alert(`Удалить плейлист «${pl.name}»?`, cnt ? `${pluralSongs(cnt)} останутся в репертуаре` : undefined, [
+  const msg = pl.id === FAV_ID
+    ? (cnt ? `Сердечки снимутся, ${pluralSongs(cnt)} останутся в репертуаре` : undefined)
+    : (cnt ? `${pluralSongs(cnt)} останутся в репертуаре` : undefined);
+  Alert.alert(`Удалить плейлист «${pl.name}»?`, msg, [
     { text: 'Отмена', style: 'cancel' },
     { text: 'Удалить', style: 'destructive', onPress: () => { deletePlaylist(id); toast('Плейлист удалён'); } },
   ]);

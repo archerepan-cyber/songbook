@@ -42,6 +42,8 @@ export async function loadState() {
     if (raw) {
       const saved = JSON.parse(raw) as Partial<AppState>;
       state = { ...DEFAULT_STATE, ...saved, prefs: { ...DEFAULT_STATE.prefs, ...(saved.prefs || {}) } };
+      // Нет плейлиста «Избранное» — значит, и сердечек нет
+      if (!state.playlists.some((p) => p.id === FAV_ID) && state.favs.length) state = { ...state, favs: [] };
     }
   } catch {}
   loaded = true;

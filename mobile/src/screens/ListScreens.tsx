@@ -14,8 +14,9 @@ import { AddButton, Empty, Header, IconBtn, SearchBar, SectionLabel } from '../u
 import { PlaylistRow, SongRow } from '../ui/Rows';
 import { ReorderList } from '../ui/ReorderList';
 import { ReorderScrollView } from '../ui/ReorderScroll';
-import { confirmDeletePlaylist, confirmDeleteSong, copyPlaylist, copyRepertoire } from '../ui/actions';
+import { confirmDeletePlaylist, confirmDeleteSong, confirmUnfav, copyPlaylist, copyRepertoire } from '../ui/actions';
 import { TAB_H } from '../ui/theme';
+import { FAV_ID } from '../data/defaults';
 
 const matches = (s: Song, q: string) =>
   !q || s.title.toLowerCase().includes(q) || (s.artist || '').toLowerCase().includes(q);
@@ -41,7 +42,7 @@ function SongList({ songs, reorderKey }: { songs: Song[]; reorderKey: string | n
       fav={s.favs.includes(song.id)}
       onPress={() => openSong(song.id)}
       onLongPress={() => openSheet({ kind: 'songActions', songId: song.id })}
-      onDelete={() => confirmDeleteSong(song.id)}
+      onDelete={() => (reorderKey === FAV_ID ? confirmUnfav(song.id) : confirmDeleteSong(song.id))}
       handle={handle}
     />
   );
