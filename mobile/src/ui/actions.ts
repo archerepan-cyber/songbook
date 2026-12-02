@@ -44,12 +44,12 @@ export function copyPlaylist(id: string) {
   const pl = getPlaylist(id);
   if (!pl) return;
   const list = playlistSongs(getState(), pl);
-  if (!list.length) { toast('Нет песен'); return; }
+  if (!list.length) { toast('Нет песен', 'center'); return; }
   copyText(`${pl.name}\n${list.map((s, i) => `${i + 1}. ${s.title}`).join('\n')}`);
 }
 
 export function copyRepertoire() {
   const songs = getState().songs;
-  if (!songs.length) { toast('Нет песен'); return; }
+  if (!songs.length) { toast('Нет песен', 'center'); return; }
   copyText('Весь репертуар\n' + songs.map((s, i) => `${i + 1}. ${s.title}`).join('\n'));
 }
