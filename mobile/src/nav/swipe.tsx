@@ -4,47 +4,37 @@
 // Жест только «подсматривает» за касаниями (как на сайте слушатель на
 // document), поэтому никакие прокрутки, кнопки и ползунки он не перехватывает.
 
-import { createContext, forwardRef, useContext, type ReactNode } from 'react';
-import { ScrollView as RNScrollView, View, type ScrollViewProps, type StyleProp, type ViewStyle } from 'react-native';
-import { GestureDetector, ScrollView, useNativeGesture, type PanGesture } from 'react-native-gesture-handler';
+import { createContext, forwardRef, useContext, useSyncExternalStore, type ReactNode } from 'react';
+import { ScrollView, View, type ScrollViewProps, type StyleProp, type ViewStyle } from 'react-native';
 
-/** Жест свайпа между экранами (создаётся в App). */
-export const SwipeCtx = createContext<PanGesture | null>(null);
-
-/**
- * Вертикальная прокрутка, которая работает ОДНОВРЕМЕННО со свайпом экранов:
- * повёл вверх-вниз — прокрутка, вбок — свайп. Обычная прокрутка телефона
- * забирала палец себе, и свайп с середины экрана не срабатывал.
- */
-export const SwipeScrollView = forwardRef<React.ComponentRef<typeof RNScrollView>, ScrollViewProps>(
+/** Обычная вертикальная прокрутка (имя оставлено, чтобы не трогать экраны). */
+export const SwipeScrollView = forwardRef<React.ComponentRef<typeof ScrollView>, ScrollViewProps>(
   function SwipeScrollView(props, ref) {
-    const swipe = useContext(SwipeCtx);
-    return <ScrollView ref={ref} {...props} simultaneousWith={swipe ?? undefined} />;
+    return <ScrollView ref={ref} {...props} />;
   },
 );
 
-// ── «Это касание не свайп» (ползунок, «≡», щипок) ──
-// Сбрасывается само в начале следующего касания.
+// ── Временно запретить листание (пока двигают ползунок, тащат «≡», щипок) ──
+// Запрет снимается сам при отпускании пальца.
 export const PagerLockCtx = createContext<(on: boolean) => void>(() => {});
 export const usePagerLock = () => useContext(PagerLockCtx);
 
-/** Обёртка для ползунков: пока палец на них, экраны не листаются и ползунок не отменяется. */
+/** Обёртка для ползунков: пока палец на них, экраны не листаются. */
 export function NoSwipe({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const lock = usePagerLock();
-  const own = useNativeGesture({ shouldActivateOnStart: true, disallowInterruption: true });
   return (
-    <GestureDetector gesture={own}>
-      <View style={style} onTouchStart={() => lock(true)}>
-        {children}
-      </View>
-    </GestureDetector>
+    <View style={style} onTouchStart={() => lock(true)}>
+      {children}
+    </View>
   );
 }
 
-// ── Открыта правка текста песни — свайп выключен (как на сайте) ──
+// ── Открыта правка текста песни — из песни свайпом не уйти (как на сайте) ──
 let editing = false;
-export const setSwipeEditing = (on: boolean) => { editing = on; };
+const editSubs = new Set<() => void>();
+export const setSwipeEditing = (on: boolean) => { editing = on; editSubs.forEach((f) => f()); };
 export const isSwipeEditing = () => editing;
+export const useSwipeEditing = () => useSyncExternalStore((f) => { editSubs.add(f); return () => { editSubs.delete(f); }; }, () => editing);
 
 // ── Пока листаешь экран, нажатия на строки не срабатывают ──
 let swiping = false;

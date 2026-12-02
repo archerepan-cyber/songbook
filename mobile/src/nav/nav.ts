@@ -25,7 +25,7 @@ export const useNav = () => useSyncExternalStore(subscribe, () => nav);
 export const getNav = () => nav;
 
 /** Какая вкладка подсвечена внизу. */
-export const tabOf = (s: Screen): Tab => (s === 'songs' ? 'pl' : s === 'detail' ? 'pl' : s);
+export const tabOf = (s: Screen): Tab => (s === 'songs' || s === 'detail' ? 'pl' : s);
 
 export function openTab(tab: Tab) {
   set({ screen: tab, playlistId: null, songId: null, preview: null });

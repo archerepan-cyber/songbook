@@ -1,15 +1,15 @@
 // Корень приложения: фон, экраны, таб-бар, свайпы, шторки
 
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Animated, BackHandler, Easing, ImageBackground, Pressable, StyleSheet, Text, View } from 'react-native';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Animated, BackHandler, ImageBackground, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { GestureDetector, GestureHandlerRootView, usePanGesture } from 'react-native-gesture-handler';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
 import { loadState, useAppState, useLoaded } from './src/store/store';
-import { PagerLockCtx, SwipeCtx, isSwipeEditing, markSwipe } from './src/nav/swipe';
-import { canGoBack, getNav, goBack, openTab, swipe, swipeTarget, tabOf, useNav, type Screen, type Tab } from './src/nav/nav';
+import { PagerLockCtx, markSwipe, useSwipeEditing } from './src/nav/swipe';
+import { TABS, canGoBack, getNav, goBack, openTab, tabOf, useNav, type Tab } from './src/nav/nav';
 import { C, TAB_H, ThemeContext, themeFromPrefs, useTheme } from './src/ui/theme';
 import { ToastHost } from './src/ui/Toast';
 import { PlaylistsScreen, RepertoireScreen, SongsScreen } from './src/screens/ListScreens';
@@ -79,81 +79,157 @@ function Screens() {
     return () => sub.remove();
   }, [sheet.kind]);
 
-  // ── Свайп как на сайте ──
-  // Настоящий жест «вбок», который работает одновременно с прокрутками
-  // (раньше прокрутка отбирала палец, и свайп срабатывал через раз).
-  // Палец пошёл вбок — нажатие на строку под ним сразу отменяется.
-  // Отпустил дальше 50 точек вбок — экран мгновенно гаснет и открывается
-  // соседний. Ползунки, «≡», щипок и правка текста свайп не запускают.
-  const blocked = useRef(false);
-  const lock = useCallback((on: boolean) => { if (on) blocked.current = true; }, []);
+  // ── Листание — родным механизмом iPhone ──
+  // Четыре вкладки стоят в ряд в горизонтальной ленте и НИКОГДА не
+  // перестраиваются: листаешь — лента едет за пальцем, отпустил дальше
+  // середины или махнул — доезжает до соседней вкладки. iPhone сам решает,
+  // вбок это или вверх-вниз, и сам отменяет нажатие строки под пальцем.
+  // Плейлист и песня лежат поверх вкладок; свайп вправо сдвигает их
+  // и открывает то, что под ними (как «назад» в приложениях iPhone).
+  const { width: W } = useWindowDimensions();
+  const [locked, setLocked] = useState(false);
+  const lock = useCallback((on: boolean) => setLocked(on), []);
+  const unlock = () => setLocked(false); // запрет листания живёт одно касание
+  const editing = useSwipeEditing();
 
-  // Гаснет только старый экран; новый показывается сразу целиком (у него
-  // своя, нетронутая видимость — поэтому чёрный экран не может «залипнуть»).
-  const fade = useRef(new Animated.Value(1)).current;
-  const [fading, setFading] = useState<{ from: Screen; dir: 'left' | 'right' } | null>(null);
-  useEffect(() => {
-    if (!fading) return;
-    fade.setValue(1);
-    const anim = Animated.timing(fade, { toValue: 0, duration: 60, easing: Easing.ease, useNativeDriver: true });
-    anim.start(() => swipe(fading.dir));
-    return () => anim.stop();
-  }, [fading, fade]);
-  const fadingRef = useRef(fading);
-  fadingRef.current = fading;
-  // Перешли — старый экран уже скрыт, сбрасываем
-  useEffect(() => { setFading(null); }, [nav.screen, nav.playlistId, nav.songId, nav.preview]);
-
-  const finish = (dx: number, dy: number) => {
-    markSwipe(false);
-    if (blocked.current || fadingRef.current || isSwipeEditing()) return;
-    if (Math.abs(dx) <= 50 || Math.abs(dy) > Math.abs(dx)) return;
-    const dir = dx > 0 ? 'right' : 'left';
-    if (!swipeTarget(dir, getNav())) return;
-    setFading({ from: getNav().screen, dir });
-  };
-
-  const pan = usePanGesture({
-    runOnJS: true,
-    maxPointers: 1,            // два пальца — это щипок, не свайп
-    activeOffsetX: [-12, 12],
-    failOffsetY: [-25, 25],    // ушёл вверх-вниз раньше — это прокрутка
-    cancelsJSResponder: true,  // палец пошёл вбок — строка не нажимается
-    onActivate: () => { if (!blocked.current) markSwipe(true); },
-    onDeactivate: (e) => finish(e.translationX, e.translationY),
-    onFinalize: () => markSwipe(false),
-  });
-
-  // Вкладки остаются «живыми» в фоне — поиск и прокрутка не сбрасываются.
-  // Виден только текущий экран.
-  const slot = (s: Screen, child: ReactNode) => (
-    <Animated.View key={s} style={s === nav.screen ? [styles.flex, fading?.from === s ? { opacity: fade } : null] : styles.hidden}>
-      {child}
-    </Animated.View>
-  );
+  const underTab = nav.screen === 'detail' ? tabOf(nav.preview ? 'inet' : nav.detailReturn) : tabOf(nav.screen);
+  const showSongs = !!nav.playlistId && (nav.screen === 'songs' || (nav.screen === 'detail' && !nav.preview && nav.detailReturn === 'songs'));
 
   return (
     <PagerLockCtx.Provider value={lock}>
-    <SwipeCtx.Provider value={pan}>
-      <GestureDetector gesture={pan}>
-        <View
-          style={styles.flex}
-          onTouchStartCapture={(e) => { blocked.current = e.nativeEvent.touches.length > 1; }}
-          onTouchMoveCapture={(e) => { if (e.nativeEvent.touches.length > 1) blocked.current = true; }}
-        >
-          <View style={styles.flex}>
-            {slot('pl', <PlaylistsM />)}
-            {slot('songs', nav.playlistId ? <SongsM key={nav.playlistId} playlistId={nav.playlistId} /> : null)}
-            {slot('rep', <RepertoireM />)}
-            {slot('inet', <SearchM />)}
-            {slot('settings', <SettingsM />)}
-            {nav.screen === 'detail' ? slot('detail', <SongScreen />) : null}
-          </View>
-          {nav.screen === 'detail' ? null : <TabBar active={tabOf(nav.screen)} />}
-        </View>
-      </GestureDetector>
-    </SwipeCtx.Provider>
+      <View style={styles.flex} onTouchEndCapture={unlock} onTouchCancelCapture={unlock}>
+        <TabsPager tab={underTab} W={W} enabled={!locked && nav.screen !== 'songs' && nav.screen !== 'detail'} />
+        {showSongs ? (
+          <BackPager key={`songs-${nav.playlistId}`} W={W} enabled={!locked && nav.screen === 'songs'} onBack={goBack}>
+            <SongsM playlistId={nav.playlistId!} />
+          </BackPager>
+        ) : null}
+        {nav.screen === 'detail' ? <TabBar active={underTab} hidden /> : <TabBar active={underTab} />}
+        {nav.screen === 'detail' ? (
+          <BackPager key={`detail-${nav.songId ?? 'preview'}`} W={W} enabled={!locked && !editing} onBack={goBack}>
+            <SongScreen />
+          </BackPager>
+        ) : null}
+      </View>
     </PagerLockCtx.Provider>
+  );
+}
+
+/** Лента из четырёх вкладок. Набор страниц постоянный — ничего не перестраивается. */
+function TabsPager({ tab, W, enabled }: { tab: Tab; W: number; enabled: boolean }) {
+  const ref = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const idx = TABS.indexOf(tab);
+  const x = useRef(idx * W);
+  const moving = useRef(false);
+
+  // Вкладку выбрали кнопкой внизу (или вернулись из песни) — ставим ленту туда
+  useLayoutEffect(() => {
+    if (moving.current) return;
+    if (Math.abs(x.current - idx * W) < 1) return;
+    x.current = idx * W;
+    ref.current?.scrollTo({ x: idx * W, animated: false });
+  }, [idx, W]);
+
+  // Лента встала: открываем ту вкладку, на которой остановилась
+  const settle = (pos: number) => {
+    x.current = pos;
+    if (!moving.current) return;
+    moving.current = false;
+    markSwipe(false);
+    const page = Math.max(0, Math.min(TABS.length - 1, Math.round(pos / W)));
+    if (TABS[page] !== getNav().screen) openTab(TABS[page]);
+  };
+
+  return (
+    <ScrollView
+      ref={ref}
+      horizontal
+      pagingEnabled
+      bounces={false}
+      directionalLockEnabled
+      scrollEnabled={enabled}
+      showsHorizontalScrollIndicator={false}
+      contentOffset={{ x: idx * W, y: 0 }}
+      onLayout={() => { if (!moving.current) ref.current?.scrollTo({ x: idx * W, animated: false }); }}
+      scrollEventThrottle={16}
+      onScroll={(e) => { x.current = e.nativeEvent.contentOffset.x; }}
+      onScrollBeginDrag={() => { moving.current = true; markSwipe(true); }}
+      onScrollEndDrag={(e) => {
+        const pos = e.nativeEvent.contentOffset.x;
+        const v = e.nativeEvent.velocity?.x ?? 0;
+        if (v === 0 && Math.abs(pos - Math.round(pos / W) * W) < 1) settle(pos); // встал ровно, без доезда
+      }}
+      onMomentumScrollEnd={(e) => settle(e.nativeEvent.contentOffset.x)}
+      keyboardShouldPersistTaps="handled"
+      style={styles.flex}
+      contentContainerStyle={{ flexGrow: 1 }}
+    >
+      <View style={{ width: W }}><PlaylistsM /></View>
+      <View style={{ width: W }}><RepertoireM /></View>
+      <View style={{ width: W }}><SearchM /></View>
+      <View style={{ width: W }}><SettingsM /></View>
+    </ScrollView>
+  );
+}
+
+/**
+ * Экран поверх вкладок (плейлист, песня). Лента из двух страниц: слева
+ * пустая (сквозь неё видно то, что под экраном), справа сам экран.
+ * Свайп вправо — экран уезжает, отпустил дальше середины — «назад».
+ */
+function BackPager({ W, enabled, onBack, children }: { W: number; enabled: boolean; onBack: () => void; children: ReactNode }) {
+  const ref = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const done = useRef(false);
+  const moving = useRef(false);
+  const end = (pos: number) => {
+    if (!moving.current) return;
+    moving.current = false;
+    markSwipe(false);
+    if (pos < W / 2 && !done.current) { done.current = true; onBack(); }
+  };
+  return (
+    <ScrollView
+      ref={ref}
+      horizontal
+      pagingEnabled
+      bounces={false}
+      directionalLockEnabled
+      scrollEnabled={enabled}
+      showsHorizontalScrollIndicator={false}
+      contentOffset={{ x: W, y: 0 }}
+      onLayout={() => { if (!moving.current) ref.current?.scrollTo({ x: W, animated: false }); }}
+      onScrollBeginDrag={() => { moving.current = true; markSwipe(true); }}
+      onScrollEndDrag={(e) => {
+        const pos = e.nativeEvent.contentOffset.x;
+        const v = e.nativeEvent.velocity?.x ?? 0;
+        if (v === 0 && Math.abs(pos - Math.round(pos / W) * W) < 1) end(pos);
+      }}
+      onMomentumScrollEnd={(e) => end(e.nativeEvent.contentOffset.x)}
+      keyboardShouldPersistTaps="handled"
+      style={StyleSheet.absoluteFill}
+      contentContainerStyle={{ flexGrow: 1 }}
+    >
+      <View style={{ width: W }} pointerEvents="none" />
+      <View style={{ width: W }}>
+        <ScreenBg />
+        {children}
+      </View>
+    </ScrollView>
+  );
+}
+
+/** Фон под экраном поверх вкладок — тот же, что у приложения (цвет или картинка с затемнением). */
+function ScreenBg() {
+  const app = useAppState();
+  const theme = useTheme();
+  const bg = app.prefs.bg;
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      {bg.type === 'image'
+        ? <ImageBackground source={{ uri: bg.uri }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+        : <View style={[StyleSheet.absoluteFill, { backgroundColor: theme.bg }]} />}
+      {theme.overlayAlpha > 0 ? <View style={[StyleSheet.absoluteFill, { backgroundColor: `rgba(0,0,0,${theme.overlayAlpha})` }]} /> : null}
+    </View>
   );
 }
 
@@ -164,9 +240,10 @@ const TAB_ITEMS: { tab: Tab; icon: keyof typeof Ionicons.glyphMap; label: string
   { tab: 'settings', icon: 'settings-outline', label: 'Настройки' },
 ];
 
-function TabBar({ active }: { active: Tab }) {
+function TabBar({ active, hidden }: { active: Tab; hidden?: boolean }) {
   const insets = useSafeAreaInsets();
   const theme = useTheme();
+  if (hidden) return null;
   return (
     <View style={[styles.tabbar, { paddingBottom: insets.bottom, backgroundColor: theme.hasImage ? 'rgba(0,0,0,0.5)' : 'rgba(12,12,12,0.97)' }]}>
       {TAB_ITEMS.map(({ tab, icon, label }) => {
