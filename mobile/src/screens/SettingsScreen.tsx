@@ -13,6 +13,7 @@ import { Header, SectionLabel } from '../ui/common';
 import { C, TAB_H, overlayLabel, useTheme } from '../ui/theme';
 import { toast } from '../ui/Toast';
 import { hslToHex, pluralSongs } from '../utils/misc';
+import { pickedImageUri } from '../utils/pickedImage';
 
 const PRESETS: [string, string][] = [
   ['#121212', 'Чёрный'], ['#B8A04B', 'Бежевый'], ['#BA7272', 'Розовый'], ['#3d2a1a', 'Cacao'],
@@ -29,9 +30,9 @@ export function SettingsScreen() {
 
   const pickImage = async () => {
     const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], base64: true, quality: 0.5 });
-    if (res.canceled || !res.assets?.[0]?.base64) return;
-    const a = res.assets[0];
-    setPrefs({ bg: { type: 'image', uri: `data:${a.mimeType || 'image/jpeg'};base64,${a.base64}` } });
+    if (res.canceled || !res.assets?.[0]) return;
+    const uri = await pickedImageUri(res.assets[0]);
+    if (uri) setPrefs({ bg: { type: 'image', uri } });
   };
 
   const importWeb = async () => {
