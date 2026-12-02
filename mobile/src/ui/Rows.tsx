@@ -12,6 +12,7 @@ import { guard, onSwipeStart } from '../nav/swipe';
 import { PlaylistCover, SongCover } from './common';
 
 /** Лёгкий щелчок на каждый тап по строке */
+const buzz = () => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
 const click = () => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
 
 /**
@@ -19,7 +20,7 @@ const click = () => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch
  * песня — сжимается до 0,96 и подсвечивается, плейлист — сжимается до 0,97
  * и бледнеет. Удержание (меню, перетаскивание) — в ReorderList.
  */
-function PressRow({ kind, onPress, children }: { kind: 'song' | 'pl'; onPress: () => void; children: ReactNode }) {
+function PressRow({ kind, onPress, onLongPress, children }: { kind: 'song' | 'pl'; onPress: () => void; onLongPress: () => void; children: ReactNode }) {
   const v = useRef(new Animated.Value(0)).current; // 0 — отпущено, 1 — нажато
   const go = (to: number) => Animated.timing(v, {
     toValue: to, duration: to ? 100 : kind === 'song' ? 200 : 100, easing: Easing.ease, useNativeDriver: true,
@@ -31,7 +32,7 @@ function PressRow({ kind, onPress, children }: { kind: 'song' | 'pl'; onPress: (
   const pressIn = () => { go(1); unsub.current?.(); unsub.current = onSwipeStart(() => { v.stopAnimation(); v.setValue(0); }); };
   const pressOut = () => { unsub.current?.(); unsub.current = null; go(0); };
   return (
-    <Pressable onPress={guard(() => { click(); onPress(); })} onPressIn={pressIn} onPressOut={pressOut}>
+    <Pressable onPress={guard(() => { click(); onPress(); })} onLongPress={guard(() => { buzz(); onLongPress(); })} delayLongPress={500} onPressIn={pressIn} onPressOut={pressOut}>
       <Animated.View style={[styles.row, { opacity, transform: [{ scale }] }]}>
         {kind === 'song' ? <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.pressed, { opacity: v }]} /> : null}
         {children}
@@ -40,12 +41,12 @@ function PressRow({ kind, onPress, children }: { kind: 'song' | 'pl'; onPress: (
   );
 }
 
-export function PlaylistRow({ pl, count, onPress, onCopy, onDelete, handle }: {
-  pl: Playlist; count: number; onPress: () => void; onCopy: () => void; onDelete: () => void; handle?: ReactNode;
+export function PlaylistRow({ pl, count, onPress, onLongPress, onCopy, onDelete, handle }: {
+  pl: Playlist; count: number; onPress: () => void; onLongPress: () => void; onCopy: () => void; onDelete: () => void; handle?: ReactNode;
 }) {
   const desc = [pl.desc, count ? pluralSongs(count) : ''].filter(Boolean).join(' · ');
   return (
-    <PressRow kind="pl" onPress={onPress}>
+    <PressRow kind="pl" onPress={onPress} onLongPress={onLongPress}>
       <PlaylistCover pl={pl} />
       <View style={styles.info}>
         <Text style={styles.plName} numberOfLines={1}>{pl.name}</Text>
@@ -60,11 +61,11 @@ export function PlaylistRow({ pl, count, onPress, onCopy, onDelete, handle }: {
   );
 }
 
-export function SongRow({ song, pl, fav, onPress, onDelete, handle }: {
-  song: Song; pl?: Playlist; fav: boolean; onPress: () => void; onDelete: () => void; handle?: ReactNode;
+export function SongRow({ song, pl, fav, onPress, onLongPress, onDelete, handle }: {
+  song: Song; pl?: Playlist; fav: boolean; onPress: () => void; onLongPress: () => void; onDelete: () => void; handle?: ReactNode;
 }) {
   return (
-    <PressRow kind="song" onPress={onPress}>
+    <PressRow kind="song" onPress={onPress} onLongPress={onLongPress}>
       <SongCover song={song} pl={pl} />
       <View style={styles.info}>
         <Text style={styles.songName} numberOfLines={1}>{song.title}{fav ? ' ♥' : ''}</Text>
