@@ -120,7 +120,8 @@ function TabsPager({ tab, W, enabled }: { tab: Tab; W: number; enabled: boolean 
   const ref = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const idx = TABS.indexOf(tab);
   const x = useRef(idx * W);
-  const moving = useRef(false);
+  const moving = useRef(false);   // лента в движении (тащат или доезжает)
+  const dragging = useRef(false); // палец на ленте
 
   // Вкладку выбрали кнопкой внизу (или вернулись из песни) — ставим ленту туда
   useLayoutEffect(() => {
@@ -152,12 +153,19 @@ function TabsPager({ tab, W, enabled }: { tab: Tab; W: number; enabled: boolean 
       contentOffset={{ x: idx * W, y: 0 }}
       onLayout={() => { if (!moving.current) ref.current?.scrollTo({ x: idx * W, animated: false }); }}
       scrollEventThrottle={16}
-      onScroll={(e) => { x.current = e.nativeEvent.contentOffset.x; }}
-      onScrollBeginDrag={() => { moving.current = true; markSwipe(true); }}
-      onScrollEndDrag={(e) => {
+      onScroll={(e) => {
         const pos = e.nativeEvent.contentOffset.x;
-        const v = e.nativeEvent.velocity?.x ?? 0;
-        if (v === 0 && Math.abs(pos - Math.round(pos / W) * W) < 1) settle(pos); // встал ровно, без доезда
+        x.current = pos;
+        // Доехал ровно до страницы без пальца — встал (сигнал «остановился»
+        // iPhone присылает не всегда, если отпустить медленно)
+        if (moving.current && !dragging.current && Math.abs(pos - Math.round(pos / W) * W) < 0.5) settle(pos);
+      }}
+      onScrollBeginDrag={() => { moving.current = true; dragging.current = true; markSwipe(true); }}
+      onScrollEndDrag={(e) => {
+        dragging.current = false;
+        markSwipe(false); // нажатия снова работают (через 0,3 с)
+        const pos = e.nativeEvent.contentOffset.x;
+        if (Math.abs(pos - Math.round(pos / W) * W) < 0.5) settle(pos); // уже стоит ровно
       }}
       onMomentumScrollEnd={(e) => settle(e.nativeEvent.contentOffset.x)}
       keyboardShouldPersistTaps="handled"
@@ -181,12 +189,14 @@ function BackPager({ W, enabled, onBack, children }: { W: number; enabled: boole
   const ref = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const done = useRef(false);
   const moving = useRef(false);
+  const dragging = useRef(false);
   const end = (pos: number) => {
     if (!moving.current) return;
     moving.current = false;
     markSwipe(false);
     if (pos < W / 2 && !done.current) { done.current = true; onBack(); }
   };
+  const aligned = (pos: number) => Math.abs(pos - Math.round(pos / W) * W) < 0.5;
   return (
     <ScrollView
       ref={ref}
@@ -198,11 +208,17 @@ function BackPager({ W, enabled, onBack, children }: { W: number; enabled: boole
       showsHorizontalScrollIndicator={false}
       contentOffset={{ x: W, y: 0 }}
       onLayout={() => { if (!moving.current) ref.current?.scrollTo({ x: W, animated: false }); }}
-      onScrollBeginDrag={() => { moving.current = true; markSwipe(true); }}
-      onScrollEndDrag={(e) => {
+      scrollEventThrottle={16}
+      onScroll={(e) => {
         const pos = e.nativeEvent.contentOffset.x;
-        const v = e.nativeEvent.velocity?.x ?? 0;
-        if (v === 0 && Math.abs(pos - Math.round(pos / W) * W) < 1) end(pos);
+        if (moving.current && !dragging.current && aligned(pos)) end(pos); // доехал без пальца — встал
+      }}
+      onScrollBeginDrag={() => { moving.current = true; dragging.current = true; markSwipe(true); }}
+      onScrollEndDrag={(e) => {
+        dragging.current = false;
+        markSwipe(false);
+        const pos = e.nativeEvent.contentOffset.x;
+        if (aligned(pos)) end(pos);
       }}
       onMomentumScrollEnd={(e) => end(e.nativeEvent.contentOffset.x)}
       keyboardShouldPersistTaps="handled"
