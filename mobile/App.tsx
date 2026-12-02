@@ -184,15 +184,25 @@ function TabBar({ active }: { active: Tab }) {
     <View style={[styles.tabbar, { paddingBottom: insets.bottom, backgroundColor: theme.hasImage ? 'rgba(0,0,0,0.5)' : 'rgba(12,12,12,0.97)' }]}>
       {TAB_ITEMS.map(({ tab, icon, label }) => {
         const on = tab === active;
-        const color = on ? '#fff' : 'rgba(255,255,255,0.4)';
-        return (
-          <Pressable key={tab} style={styles.tab} onPress={() => openTab(tab)}>
-            <Ionicons name={icon} size={24} color={color} />
-            <Text style={[styles.tabLbl, { color }]}>{label}</Text>
-          </Pressable>
-        );
+        return <TabItem key={tab} on={on} icon={icon} label={label} onPress={() => openTab(tab)} />;
       })}
     </View>
+  );
+}
+
+/** Вкладка: у выбранной значок чуть крупнее (×1.08) и белый — плавно, за 0,2 с, как на сайте. */
+function TabItem({ on, icon, label, onPress }: { on: boolean; icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void }) {
+  const v = useRef(new Animated.Value(on ? 1 : 0)).current;
+  useEffect(() => { Animated.timing(v, { toValue: on ? 1 : 0, duration: 200, useNativeDriver: true }).start(); }, [on, v]);
+  const scale = v.interpolate({ inputRange: [0, 1], outputRange: [1, 1.08] });
+  const color = on ? '#fff' : 'rgba(255,255,255,0.4)';
+  return (
+    <Pressable style={styles.tab} onPress={onPress}>
+      <Animated.View style={{ transform: [{ scale }] }}>
+        <Ionicons name={icon} size={24} color={color} />
+      </Animated.View>
+      <Text style={[styles.tabLbl, { color }]}>{label}</Text>
+    </Pressable>
   );
 }
 

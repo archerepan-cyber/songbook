@@ -5,7 +5,7 @@ import {
   type GestureResponderEvent, KeyboardAvoidingView, Platform, type NativeScrollEvent, type NativeSyntheticEvent, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeOut, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useKeepAwake } from 'expo-keep-awake';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -19,6 +19,7 @@ import { C, TAB_H, useTheme } from '../ui/theme';
 import { toast } from '../ui/Toast';
 
 const ZOOM_MIN = 1, ZOOM_MAX = 3;
+const PAD = 18; // отступ текста сверху
 
 // Скорость суфлёра как на сайте: (speed × 0.08) px за каждые 30 мс, после 6 — × 0.10
 const pxPerMs = (spd: number) => (spd > 6 ? spd * 0.1 : spd * 0.08) / 30;
@@ -126,16 +127,27 @@ export function SongScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nav.songId, nav.preview]);
 
+  // ✕ на значке: обычный размер и в начало песни
+  const resetZoom = () => {
+    anchor.current = { mid: 0 };
+    commitZoom(1);
+    offset.current = 0;
+    requestAnimationFrame(() => scrollRef.current?.scrollTo({ y: 0, animated: false }));
+  };
+
   const commitZoom = (z: number) => {
     const next = z < 1.08 ? 1 : clamp(z, ZOOM_MIN, ZOOM_MAX);
     const ratio = next / zoom;
     live.value = 1;
     setPinching(false);
     setPrefs({ zoom: next });
-    // Держим то же место текста на экране
-    requestAnimationFrame(() => scrollRef.current?.scrollTo({ y: offset.current * ratio, animated: false }));
+    // Держим на месте ту строку, что была между пальцами (как на сайте)
+    const a = anchor.current;
+    const y = Math.max(0, (offset.current + a.mid - PAD) * ratio + PAD - a.mid);
+    offset.current = y;
+    requestAnimationFrame(() => scrollRef.current?.scrollTo({ y, animated: false }));
     if (badgeTimer.current) clearTimeout(badgeTimer.current);
-    badgeTimer.current = setTimeout(() => setBadge(false), 1500);
+    badgeTimer.current = setTimeout(() => setBadge(false), 150); // как на сайте
     if (next > 1.01) { closeEditorsOnZoom(); }
   };
   const startPinch = () => { setPinching(true); setBadge(true); if (badgeTimer.current) clearTimeout(badgeTimer.current); };
@@ -145,6 +157,11 @@ export function SongScreen() {
   // прокрутка и листание экранов замирают, пока идёт щипок.
   const lockPager = usePagerLock();
   const pinchD0 = useRef(0);
+  // Точка между пальцами: где она на экране текста и откуда растёт масштаб
+  const viewTop = useRef(0);
+  const textBox = useRef<React.ComponentRef<typeof View>>(null);
+  const anchor = useRef({ mid: 0 });
+  const [originY, setOriginY] = useState(0);
   const freeze = (on: boolean) => {
     lockPager(on);
     try { (scrollRef.current as unknown as { setNativeProps?: (p: object) => void })?.setNativeProps?.({ scrollEnabled: !on }); } catch {}
@@ -172,11 +189,15 @@ export function SongScreen() {
     if (down.current.size < 2 || t.length < 2) return;
     if (!pinchD0.current) {
       pinchD0.current = gap(t) || 1;
+      const mid = (t[0].pageY + t[1].pageY) / 2 - viewTop.current;
+      anchor.current = { mid };
+      setOriginY(Math.max(0, offset.current + mid - PAD));
       freeze(true);
       startPinch();
       return;
     }
     live.value = Math.min(ZOOM_MAX / zoom, Math.max(ZOOM_MIN / zoom, gap(t) / pinchD0.current));
+    setBadgeZoom(zoom * live.value);
   };
   const onPinchEnd = (e: GestureResponderEvent) => {
     e.nativeEvent.changedTouches.forEach((t) => down.current.delete(String(t.identifier)));
@@ -193,6 +214,7 @@ export function SongScreen() {
 
   // ── Панель аккордов: тап прячет, тап по верху экрана возвращает ──
   const [barHidden, setBarHidden] = useState(false);
+  const barY0 = useRef(0); // смахнул панель вверх — она прячется
   const [barH, setBarH] = useState(44);
   const shown = useSharedValue(1);
   useEffect(() => { shown.value = withTiming(barHidden ? 0 : 1, { duration: 320 }); }, [barHidden, shown]);
@@ -263,6 +285,8 @@ export function SongScreen() {
         <View
           style={[styles.bar, { backgroundColor: theme.hasImage ? 'rgba(0,0,0,0.35)' : theme.bg2 }]}
           onLayout={(e) => setBarH(e.nativeEvent.layout.height)}
+          onTouchStart={(e) => { barY0.current = e.nativeEvent.pageY; }}
+          onTouchEnd={(e) => { if (barY0.current - e.nativeEvent.pageY > 8) setBarHidden(true); }}
         >
           <Pressable style={styles.barTap} onPress={() => setBarHidden(true)}>
             <Text style={[styles.cbVal, { fontSize: fz(15) }]}>{song.key || '—'}</Text>
@@ -305,7 +329,9 @@ export function SongScreen() {
 
       {/* Текст песни */}
       <View
+        ref={textBox}
         style={styles.flex}
+        onLayout={() => textBox.current?.measureInWindow((_x, y) => { viewTop.current = y; })}
         onTouchStart={onPinchStart}
         onTouchMove={onPinchMove}
         onTouchEnd={onPinchEnd}
@@ -323,7 +349,7 @@ export function SongScreen() {
             onLayout={(e) => { sizes.current.view = e.nativeEvent.layout.height; updateMax(); }}
             contentContainerStyle={{ padding: 18, paddingBottom: TAB_H + insets.bottom + 80 }}
           >
-            <Animated.View style={[styles.lyrics, pinchStyle]}>
+            <Animated.View style={[styles.lyrics, { transformOrigin: [0, originY, 0] }, pinchStyle]}>
               {lines.map((l, i) => {
                 if (l.kind === 'gap') return <View key={l.key} style={{ height: fz(10) }} />;
                 if (l.kind === 'section') {
@@ -347,10 +373,12 @@ export function SongScreen() {
 
           {barHidden && !metaEdit ? <Pressable style={styles.showZone} onPress={() => setBarHidden(false)} /> : null}
 
-          {badge && (pinching || zoom > 1.01) ? (
-            <Pressable style={styles.zoomBadge} onPress={() => commitZoom(1)}>
-              <Text style={styles.zoomBadgeTxt}>{pinching ? 'Zoom…' : `Zoom ×${badgeZoom.toFixed(1)} ✕`}</Text>
-            </Pressable>
+          {badge && Math.abs(badgeZoom - 1) >= 0.05 ? (
+            <Animated.View entering={FadeIn.duration(150)} exiting={FadeOut.duration(150)} style={styles.zoomBadgeWrap}>
+              <Pressable style={styles.zoomBadge} onPress={resetZoom}>
+                <Text style={styles.zoomBadgeTxt}>{`Zoom ×${badgeZoom.toFixed(1)}`}</Text>
+              </Pressable>
+            </Animated.View>
           ) : null}
       </View>
 
@@ -415,7 +443,8 @@ const styles = StyleSheet.create({
   noLyrics: { color: C.text3, fontSize: 17, marginTop: 20 },
 
   showZone: { position: 'absolute', top: 0, left: 0, right: 0, height: 44 },
-  zoomBadge: { position: 'absolute', top: 10, right: 14, backgroundColor: 'rgba(10,132,255,0.22)', borderRadius: 20, paddingHorizontal: 14, paddingVertical: 6 },
+  zoomBadgeWrap: { position: 'absolute', top: 10, right: 14 },
+  zoomBadge: { backgroundColor: 'rgba(10,132,255,0.22)', borderRadius: 20, paddingHorizontal: 14, paddingVertical: 6 },
   zoomBadgeTxt: { color: C.accent, fontSize: 12, fontWeight: '600' },
 
   tabbar: { flexDirection: 'row', minHeight: TAB_H },

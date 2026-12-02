@@ -17,7 +17,7 @@ export function ToastHost() {
   useEffect(() => {
     show = (m: string) => {
       setMsg(m);
-      Animated.timing(opacity, { toValue: 1, duration: 180, useNativeDriver: true }).start();
+      Animated.timing(opacity, { toValue: 1, duration: 200, useNativeDriver: true }).start();
       if (timer.current) clearTimeout(timer.current);
       timer.current = setTimeout(() => {
         Animated.timing(opacity, { toValue: 0, duration: 200, useNativeDriver: true }).start();
@@ -27,7 +27,7 @@ export function ToastHost() {
   }, [opacity]);
 
   return (
-    <Animated.View pointerEvents="none" style={[styles.wrap, { bottom: insets.bottom + TAB_H + 16, opacity }]}>
+    <Animated.View pointerEvents="none" style={[styles.wrap, { bottom: insets.bottom + TAB_H + 16, opacity, transform: [{ translateY: opacity.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }] }]}>
       <Text style={styles.text} numberOfLines={2}>{msg}</Text>
     </Animated.View>
   );

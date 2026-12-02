@@ -1,7 +1,7 @@
 // Строки списков: плейлист и песня
 
-import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useRef, type ReactNode } from 'react';
+import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 
@@ -11,22 +11,37 @@ import { C } from './theme';
 import { guard } from '../nav/swipe';
 import { PlaylistCover, SongCover } from './common';
 
-const buzz = () => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
 /** Лёгкий щелчок на каждый тап по строке */
 const click = () => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
 
-export function PlaylistRow({ pl, count, onPress, onLongPress, onCopy, onDelete, handle }: {
-  pl: Playlist; count: number; onPress: () => void; onLongPress: () => void;
-  onCopy: () => void; onDelete: () => void; handle?: ReactNode;
+/**
+ * Строка, которая отзывается на касание как на сайте:
+ * песня — сжимается до 0,96 и подсвечивается, плейлист — сжимается до 0,97
+ * и бледнеет. Удержание (меню, перетаскивание) — в ReorderList.
+ */
+function PressRow({ kind, onPress, children }: { kind: 'song' | 'pl'; onPress: () => void; children: ReactNode }) {
+  const v = useRef(new Animated.Value(0)).current; // 0 — отпущено, 1 — нажато
+  const go = (to: number) => Animated.timing(v, {
+    toValue: to, duration: to ? 100 : kind === 'song' ? 200 : 100, easing: Easing.ease, useNativeDriver: true,
+  }).start();
+  const scale = v.interpolate({ inputRange: [0, 1], outputRange: [1, kind === 'song' ? 0.96 : 0.97] });
+  const opacity = kind === 'pl' ? v.interpolate({ inputRange: [0, 1], outputRange: [1, 0.8] }) : 1;
+  return (
+    <Pressable onPress={guard(() => { click(); onPress(); })} onPressIn={() => go(1)} onPressOut={() => go(0)}>
+      <Animated.View style={[styles.row, { opacity, transform: [{ scale }] }]}>
+        {kind === 'song' ? <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.pressed, { opacity: v }]} /> : null}
+        {children}
+      </Animated.View>
+    </Pressable>
+  );
+}
+
+export function PlaylistRow({ pl, count, onPress, onCopy, onDelete }: {
+  pl: Playlist; count: number; onPress: () => void; onCopy: () => void; onDelete: () => void;
 }) {
   const desc = [pl.desc, count ? pluralSongs(count) : ''].filter(Boolean).join(' · ');
   return (
-    <Pressable
-      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
-      onPress={guard(() => { click(); onPress(); })}
-      onLongPress={guard(() => { buzz(); onLongPress(); })}
-      delayLongPress={500}
-    >
+    <PressRow kind="pl" onPress={onPress}>
       <PlaylistCover pl={pl} />
       <View style={styles.info}>
         <Text style={styles.plName} numberOfLines={1}>{pl.name}</Text>
@@ -36,37 +51,31 @@ export function PlaylistRow({ pl, count, onPress, onLongPress, onCopy, onDelete,
         <Feather name="copy" size={17} color={C.text3} />
       </Pressable>
       <DelBtn onPress={onDelete} />
-      {handle ?? <Text style={styles.arr}>›</Text>}
-    </Pressable>
+      <Text style={styles.arr}>›</Text>
+    </PressRow>
   );
 }
 
-export function SongRow({ song, pl, fav, onPress, onLongPress, onDelete, handle }: {
-  song: Song; pl?: Playlist; fav: boolean; onPress: () => void; onLongPress: () => void;
-  onDelete: () => void; handle?: ReactNode;
+export function SongRow({ song, pl, fav, onPress, onDelete }: {
+  song: Song; pl?: Playlist; fav: boolean; onPress: () => void; onDelete: () => void;
 }) {
   return (
-    <Pressable
-      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
-      onPress={guard(() => { click(); onPress(); })}
-      onLongPress={guard(() => { buzz(); onLongPress(); })}
-      delayLongPress={500}
-    >
+    <PressRow kind="song" onPress={onPress}>
       <SongCover song={song} pl={pl} />
       <View style={styles.info}>
         <Text style={styles.songName} numberOfLines={1}>{song.title}{fav ? ' ♥' : ''}</Text>
         {song.artist ? <Text style={[styles.sub, { marginTop: 2 }]}>{song.artist}</Text> : null}
       </View>
       <DelBtn onPress={onDelete} />
-      {handle ?? <Text style={styles.arr}>›</Text>}
-    </Pressable>
+      <Text style={styles.arr}>›</Text>
+    </PressRow>
   );
 }
 
 /** Корзина как на сайте — эмодзи 🗑, слегка приглушённая */
 function DelBtn({ onPress }: { onPress: () => void }) {
   return (
-    <Pressable hitSlop={6} onPress={guard(onPress)} style={({ pressed }) => [styles.delBtn, { opacity: pressed ? 1 : 0.75 }]}>
+    <Pressable hitSlop={6} onPress={guard(onPress)} style={({ pressed }) => [styles.delBtn, { opacity: pressed ? 1 : 0.75, transform: [{ scale: pressed ? 1.15 : 1 }] }]}>
       <Text style={styles.delTxt}>🗑</Text>
     </Pressable>
   );

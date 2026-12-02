@@ -31,27 +31,24 @@ function useTabInset() {
   return insets.bottom + TAB_H;
 }
 
-/** Список песен с перетаскиванием. Общий для репертуара, плейлиста и «без плейлиста». */
+/** Список песен: удержание — меню или перетаскивание. Общий для репертуара, плейлиста и «без плейлиста». */
 function SongList({ songs, reorderKey }: { songs: Song[]; reorderKey: string | null | false }) {
   const s = useAppState();
-  const row = (song: Song, handle?: React.ReactNode) => (
-    <SongRow
-      song={song}
-      pl={songPlaylist(s, song)}
-      fav={s.favs.includes(song.id)}
-      onPress={() => openSong(song.id)}
-      onLongPress={() => openSheet({ kind: 'songActions', songId: song.id })}
-      onDelete={() => confirmDeleteSong(song.id)}
-      handle={handle}
-    />
-  );
-  if (reorderKey === false) return <View>{songs.map((x) => <View key={x.id}>{row(x)}</View>)}</View>;
   return (
     <ReorderList
       items={songs}
       keyOf={(x) => x.id}
-      renderRow={(x, handle) => row(x, handle)}
-      onReorder={(ids) => reorderSongs(ids, reorderKey)}
+      renderRow={(song) => (
+        <SongRow
+          song={song}
+          pl={songPlaylist(s, song)}
+          fav={s.favs.includes(song.id)}
+          onPress={() => openSong(song.id)}
+          onDelete={() => confirmDeleteSong(song.id)}
+        />
+      )}
+      onHold={(song) => openSheet({ kind: 'songActions', songId: song.id })}
+      onReorder={reorderKey === false ? undefined : (ids) => reorderSongs(ids, reorderKey)}
     />
   );
 }
@@ -79,15 +76,14 @@ export function PlaylistsScreen() {
             items={list}
             keyOf={(p) => p.id}
             onReorder={reorderPlaylists}
-            renderRow={(pl, handle) => (
+            onHold={(pl) => openSheet({ kind: 'playlistForm', editId: pl.id })}
+            renderRow={(pl) => (
               <PlaylistRow
                 pl={pl}
                 count={playlistSongs(s, pl).length}
                 onPress={() => openPlaylist(pl.id)}
-                onLongPress={() => openSheet({ kind: 'playlistForm', editId: pl.id })}
                 onCopy={() => copyPlaylist(pl.id)}
                 onDelete={() => confirmDeletePlaylist(pl.id)}
-                handle={handle}
               />
             )}
           />

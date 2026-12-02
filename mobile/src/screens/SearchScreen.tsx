@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { GestureDetector } from 'react-native-gesture-handler';
+import Animated, { FadeOut } from 'react-native-reanimated';
 import { guard, SwipeScrollView } from '../nav/swipe';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -54,7 +54,7 @@ export function SearchScreen() {
     setQ('');
     setStatus({ kind: 'added', title: song.title });
     if (addedTimer.current) clearTimeout(addedTimer.current);
-    addedTimer.current = setTimeout(() => setStatus({ kind: 'idle' }), 1500);
+    addedTimer.current = setTimeout(() => setStatus({ kind: 'idle' }), 1000); // потом растворяется за 0,5 с
     toast('Добавлено: ' + song.title);
   };
 
@@ -99,7 +99,11 @@ export function SearchScreen() {
         ) : null}
         {status.kind === 'notFound' ? <Text style={styles.ildr}>😔 Текст не найден.{'\n'}<Text style={{ fontSize: 13 }}>Попробуйте уточнить запрос</Text></Text> : null}
         {status.kind === 'error' ? <Text style={styles.ildr}>⚠️ {status.msg}</Text> : null}
-        {status.kind === 'added' ? <Text style={[styles.ildr, { color: C.accent2 }]}>✓ «{status.title}» добавлена!</Text> : null}
+        {status.kind === 'added' ? (
+          <Animated.View exiting={FadeOut.duration(500)}>
+            <Text style={[styles.ildr, { color: C.accent2 }]}>✓ «{status.title}» добавлена!</Text>
+          </Animated.View>
+        ) : null}
 
         {found ? (
           <View style={[styles.card, { backgroundColor: theme.hasImage ? 'rgba(20,20,20,0.85)' : theme.bg2 }]}>

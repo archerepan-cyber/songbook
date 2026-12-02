@@ -42,7 +42,10 @@ export function markSwipe(on: boolean) {
   swiping = on;
   if (!on) swipeEndedAt = Date.now();
 }
-export const swipeBlocksPress = () => swiping || Date.now() - swipeEndedAt < 300;
+let pressBlockedUntil = 0;
+/** После удержания строки отпускание пальца не должно открыть песню. */
+export const suppressPress = (ms = 400) => { pressBlockedUntil = Date.now() + ms; };
+export const swipeBlocksPress = () => swiping || Date.now() - swipeEndedAt < 300 || Date.now() < pressBlockedUntil;
 
 /** Обернуть onPress: во время свайпа (и сразу после) — ничего не делать. */
 export function guard<A extends unknown[]>(fn: (...a: A) => void) {
