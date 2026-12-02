@@ -12,7 +12,7 @@ import { Ionicons } from '@expo/vector-icons';
 import type { Song } from '../types';
 import { setPrefs, toggleFav, updateSong, useAppState } from '../store/store';
 import { goBack, useNav } from '../nav/nav';
-import { SwipeScrollView, usePagerLock } from '../nav/swipe';
+import { SwipeScrollView, setSwipeEditing, usePagerLock } from '../nav/swipe';
 import { autoFormatLyrics, parseLyrics } from '../utils/lyrics';
 import { clamp } from '../utils/misc';
 import { C, TAB_H, useTheme } from '../ui/theme';
@@ -210,6 +210,8 @@ export function SongScreen() {
 
   // ── Правка названия / исполнителя / текста ──
   const [metaEdit, setMetaEdit] = useState(false);
+  // Пока открыта правка текста, свайп не листает экраны (как на сайте)
+  useEffect(() => { setSwipeEditing(metaEdit); return () => setSwipeEditing(false); }, [metaEdit]);
   const [mTitle, setMTitle] = useState('');
   const [mArtist, setMArtist] = useState('');
   const [mLyrics, setMLyrics] = useState('');

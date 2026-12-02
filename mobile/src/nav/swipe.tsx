@@ -1,7 +1,8 @@
-// Свайп между экранами сделан обычной горизонтальной лентой с постраничным
-// листанием (как рабочие столы iPhone) — см. Pager в App.tsx. Направление
-// (вбок — листать, вверх-вниз — прокручивать текст) iPhone определяет сам,
-// поэтому внутри можно использовать самые обычные прокрутки.
+// Свайп между экранами — точно как на сайте (songbook-1pfn.vercel.app):
+// провёл пальцем вбок больше чем на 50 точек и отпустил — текущий экран
+// за 0,2 с растворяется, и открывается соседний. Экран за пальцем не едет.
+// Жест только «подсматривает» за касаниями (как на сайте слушатель на
+// document), поэтому никакие прокрутки, кнопки и ползунки он не перехватывает.
 
 import { createContext, forwardRef, useContext, type ReactNode } from 'react';
 import { ScrollView, View, type ScrollViewProps, type StyleProp, type ViewStyle } from 'react-native';
@@ -13,24 +14,25 @@ export const SwipeScrollView = forwardRef<React.ComponentRef<typeof ScrollView>,
   },
 );
 
-// ── Временно запретить листание экранов (пока двигают ползунок или тащат строку) ──
+// ── «Это касание не свайп» (ползунок, перетаскивание строки, щипок) ──
+// Сбрасывается само в начале следующего касания.
 export const PagerLockCtx = createContext<(on: boolean) => void>(() => {});
 export const usePagerLock = () => useContext(PagerLockCtx);
 
-/** Обёртка для ползунков: пока палец на них, экраны не листаются. */
+/** Обёртка для ползунков: касание, начатое на них, экраны не листает. */
 export function NoSwipe({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const lock = usePagerLock();
   return (
-    <View
-      style={style}
-      onTouchStart={() => lock(true)}
-      onTouchEnd={() => lock(false)}
-      onTouchCancel={() => lock(false)}
-    >
+    <View style={style} onTouchStart={() => lock(true)}>
       {children}
     </View>
   );
 }
+
+// ── Открыта правка текста песни — свайп выключен (как на сайте) ──
+let editing = false;
+export const setSwipeEditing = (on: boolean) => { editing = on; };
+export const isSwipeEditing = () => editing;
 
 // ── Пока листаешь экран, нажатия на строки не срабатывают ──
 let swiping = false;
