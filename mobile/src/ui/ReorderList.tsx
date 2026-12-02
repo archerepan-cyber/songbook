@@ -1,18 +1,21 @@
-// Список, строки которого можно удерживать — как на сайте:
-//  • подержал строку полсекунды (лёгкий щелчок) и повёл пальцем — строка
-//    «отрывается» и едет за пальцем, на её месте бледная копия, список
-//    сам прокручивается у краёв, отпустил — порядок сохранён;
+// Список, строки которого можно переставлять:
+//  • потянул за «≡» справа — строка сразу «отрывается» и едет за пальцем;
+//  • или подержал строку полсекунды (щелчок) и повёл пальцем — то же самое;
 //  • подержал и отпустил, не двигая, — меню (песни или плейлиста).
+// Пока строку тащат, сам список пальцем не прокручивается, а у верхнего и
+// нижнего края экрана едет сам — так строку можно донести куда угодно.
+// На месте, куда она встанет, — её бледная копия.
 // Если onReorder не передан — только меню (песни без плейлиста).
 // Строки бывают разной высоты, поэтому каждая сообщает свою высоту.
 
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import * as Haptics from 'expo-haptics';
-import { useTheme } from './theme';
+import { C, useTheme } from './theme';
 import { useReorderScroll } from './ReorderScroll';
 import { suppressPress, usePagerLock } from '../nav/swipe';
 
@@ -23,7 +26,7 @@ const SPEED = 20; // максимум точек за кадр (как на са
 type Props<T> = {
   items: T[];
   keyOf: (item: T) => string;
-  renderRow: (item: T) => ReactNode;
+  renderRow: (item: T, handle?: ReactNode) => ReactNode; // handle — «≡», если строки переставляются
   onHold: (item: T) => void;                 // подержал и отпустил — меню
   onReorder?: (ids: string[]) => void;       // нет — строки не перетаскиваются
 };
@@ -33,13 +36,14 @@ type Shared = {
   to: SharedValue<number>;
   dy: SharedValue<number>;
   moved: SharedValue<boolean>;
+  owner: SharedValue<number>; // кто сейчас тащит: 0 — никто, 1 — удержание, 2 — «≡»
   order: SharedValue<string[]>;
   heights: SharedValue<Record<string, number>>;
   extra: SharedValue<number>; // на сколько список сам прокрутился, пока тянем
   canDrag: boolean;
   onLift: (index: number) => void;
   onFinger: (y: number, t: number) => void;
-  onRelease: (index: number, moved: boolean, f: number, t: number) => void;
+  onRelease: (index: number, moved: boolean, f: number, t: number, byHandle: boolean) => void;
   onCancel: () => void;
 };
 
@@ -49,6 +53,7 @@ export function ReorderList<T>({ items, keyOf, renderRow, onHold, onReorder }: P
   const to = useSharedValue(-1);
   const dy = useSharedValue(0);
   const moved = useSharedValue(false);
+  const owner = useSharedValue(0);
   const ids = items.map(keyOf);
   const sig = ids.join('|');
   const order = useSharedValue<string[]>(ids);
@@ -114,15 +119,16 @@ export function ReorderList<T>({ items, keyOf, renderRow, onHold, onReorder }: P
     if (!onReorder) return;
     setGhost(index);
     sc?.setScrollEnabled(false);
+    sc?.measure();
     startOff.current = sc ? sc.getOffset() : 0;
     tY.current = 0;
     if (sc && raf.current == null) raf.current = requestAnimationFrame(tick);
   };
   const onFinger = (y: number, t: number) => { finger.current = y; tY.current = t; };
   const finish = () => { stopTick(); sc?.setScrollEnabled(true); suppressPress(); };
-  const onRelease = (index: number, didMove: boolean, f: number, t: number) => {
+  const onRelease = (index: number, didMove: boolean, f: number, t: number, byHandle: boolean) => {
     finish();
-    if (!didMove) { setGhost(-1); onHold(items[index]); return; }
+    if (!didMove) { setGhost(-1); if (!byHandle) onHold(items[index]); return; }
     if (onReorder && f >= 0 && f !== t) {
       const next = [...ids];
       const [m] = next.splice(f, 1);
@@ -132,7 +138,7 @@ export function ReorderList<T>({ items, keyOf, renderRow, onHold, onReorder }: P
   };
   const onCancel = () => { finish(); setGhost(-1); };
 
-  const sh: Shared = { from, to, dy, moved, order, heights, extra, canDrag: !!onReorder, onLift, onFinger, onRelease, onCancel };
+  const sh: Shared = { from, to, dy, moved, owner, order, heights, extra, canDrag: !!onReorder, onLift, onFinger, onRelease, onCancel };
 
   // «Оторванная» строка — едет за пальцем поверх списка
   const ghostStyle = useAnimatedStyle(() => ({ transform: [{ translateY: dy.value }] }));
@@ -141,7 +147,7 @@ export function ReorderList<T>({ items, keyOf, renderRow, onHold, onReorder }: P
     <View>
       {items.map((item, i) => (
         <Row key={ids[i]} id={ids[i]} index={i} sh={sh} onHeight={setHeight}>
-          {renderRow(item)}
+          {(handle) => renderRow(item, handle)}
         </Row>
       ))}
       {ghost >= 0 && ghost < items.length ? (
@@ -149,7 +155,7 @@ export function ReorderList<T>({ items, keyOf, renderRow, onHold, onReorder }: P
           pointerEvents="none"
           style={[styles.ghost, { top: topOf(ghost), backgroundColor: theme.bg2 }, ghostStyle]}
         >
-          {renderRow(items[ghost])}
+          {renderRow(items[ghost], onReorder ? <HandleIcon /> : undefined)}
         </Animated.View>
       ) : null}
     </View>
@@ -171,24 +177,37 @@ function targetIndex(f: number, dy: number, order: string[], hs: Record<string, 
   return t;
 }
 
+const HandleIcon = () => (
+  <View hitSlop={10} style={styles.handle}>
+    <Ionicons name="reorder-three" size={24} color={C.text3} />
+  </View>
+);
+
 function Row({ id, index, sh, onHeight, children }: {
   id: string; index: number; sh: Shared;
   onHeight: (id: string, h: number) => void;
-  children: ReactNode;
+  children: (handle?: ReactNode) => ReactNode;
 }) {
-  const { from, to, dy, moved, order, heights, extra, canDrag, onLift, onFinger, onRelease, onCancel } = sh;
+  const { from, to, dy, moved, owner, order, heights, extra, canDrag, onLift, onFinger, onRelease, onCancel } = sh;
+  const me = (byHandle: boolean) => { 'worklet'; return byHandle ? 2 : 1; };
 
   // Удержание 0,5 с без движения → строка «оторвана». Повёл раньше — это
   // была прокрутка или свайп, жест не срабатывает.
-  const pan = Gesture.Pan()
-    .activateAfterLongPress(HOLD_MS)
+  const hold = makePan(Gesture.Pan().activateAfterLongPress(HOLD_MS), false);
+  // «≡» — строка отрывается сразу при касании
+  const grab = makePan(Gesture.Pan().minDistance(0), true);
+
+  function makePan(g: ReturnType<typeof Gesture.Pan>, byHandle: boolean) {
+    return g
     .onStart((e) => {
+      owner.value = byHandle ? 2 : 1;
       from.value = index; to.value = index; dy.value = 0; extra.value = 0; moved.value = false;
       scheduleOnRN(onLift, index);
       scheduleOnRN(onFinger, e.absoluteY, 0);
     })
     .onUpdate((e) => {
-      if (!moved.value && Math.abs(e.translationY) > 10) moved.value = true;
+      if (owner.value !== me(byHandle)) return;
+      if (!moved.value && Math.abs(e.translationY) > (byHandle ? 3 : 10)) moved.value = true;
       if (!canDrag || !moved.value) return;
       const d = e.translationY + extra.value;
       dy.value = d;
@@ -196,16 +215,21 @@ function Row({ id, index, sh, onHeight, children }: {
       scheduleOnRN(onFinger, e.absoluteY, e.translationY);
     })
     .onEnd(() => {
+      if (owner.value !== me(byHandle)) return;
+      owner.value = 0;
       const f = from.value, t = to.value;
       if (!(canDrag && moved.value && f >= 0 && f !== t)) { from.value = -1; to.value = -1; dy.value = 0; }
-      scheduleOnRN(onRelease, index, moved.value, f, t);
+      scheduleOnRN(onRelease, index, moved.value, f, t, byHandle);
     })
     .onFinalize((_e, success) => {
-      if (!success && from.value === index) {
+      // Отменился именно тот жест, что тащил (не соседний, который просто не начался)
+      if (!success && owner.value === me(byHandle) && from.value === index) {
+        owner.value = 0;
         from.value = -1; to.value = -1; dy.value = 0;
         scheduleOnRN(onCancel);
       }
     });
+  }
 
   const style = useAnimatedStyle(() => {
     const f = from.value, t = to.value;
@@ -225,15 +249,21 @@ function Row({ id, index, sh, onHeight, children }: {
   });
 
   return (
-    <GestureDetector gesture={pan}>
+    <GestureDetector gesture={hold}>
       <Animated.View style={style} onLayout={(e) => onHeight(id, e.nativeEvent.layout.height)}>
-        {children}
+        {children(canDrag ? (
+          <GestureDetector gesture={grab}>
+            {/* касание «≡» не «нажимает» саму строку */}
+            <View collapsable={false} onStartShouldSetResponder={() => true}><HandleIcon /></View>
+          </GestureDetector>
+        ) : undefined)}
       </Animated.View>
     </GestureDetector>
   );
 }
 
 const styles = StyleSheet.create({
+  handle: { paddingLeft: 8, paddingVertical: 8 },
   ghost: {
     position: 'absolute', left: 0, right: 0, zIndex: 10, opacity: 0.92, borderRadius: 12,
     shadowColor: '#000', shadowOpacity: 0.5, shadowRadius: 12, shadowOffset: { width: 0, height: 8 },

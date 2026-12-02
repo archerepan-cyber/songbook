@@ -15,6 +15,8 @@ export type ReorderScrollCtx = {
   getEdges: () => { top: number; bottom: number };
   /** Пока тащат строку, список сам пальцем не прокручивается (как на сайте). */
   setScrollEnabled: (on: boolean) => void;
+  /** Перемерить, где список на экране (в начале перетаскивания). */
+  measure: () => void;
 };
 
 const Ctx = createContext<ReorderScrollCtx | null>(null);
@@ -29,6 +31,9 @@ export function ReorderScrollView({ bottomInset = 0, children, onScroll, ...rest
   const contentH = useRef(0);
   const view = useRef({ top: 0, h: 0 });
   const [scrollOn, setScrollOn] = useState(true);
+  // Пока тащат строку, список двигаем только мы: запоздалые события
+  // прокрутки со старым положением не должны сбивать счёт (строка дёргалась).
+  const driving = useRef(false);
   const inset = useRef(bottomInset);
   inset.current = bottomInset;
 
@@ -44,14 +49,18 @@ export function ReorderScrollView({ bottomInset = 0, children, onScroll, ...rest
       return off.current;
     },
     getEdges: () => ({ top: view.current.top, bottom: view.current.top + view.current.h - inset.current }),
-    setScrollEnabled: (on) => setScrollOn(on),
+    setScrollEnabled: (on) => { driving.current = !on; setScrollOn(on); },
+    measure: () => remeasureRef.current(),
   }), []);
 
+  const remeasureRef = useRef(() => {});
   const remeasure = () => {
     box.current?.measureInWindow((_x: number, y: number, _w: number, h: number) => {
       if (h > 0) view.current = { top: y, h };
     });
   };
+
+  remeasureRef.current = remeasure;
 
   return (
     <Ctx.Provider value={ctx}>
@@ -60,7 +69,7 @@ export function ReorderScrollView({ bottomInset = 0, children, onScroll, ...rest
           ref={scroll}
           scrollEnabled={scrollOn}
           scrollEventThrottle={16}
-          onScroll={(e) => { off.current = e.nativeEvent.contentOffset.y; onScroll?.(e); }}
+          onScroll={(e) => { if (!driving.current) off.current = e.nativeEvent.contentOffset.y; onScroll?.(e); }}
           onContentSizeChange={(_, h) => { contentH.current = h; }}
           {...rest}
         >

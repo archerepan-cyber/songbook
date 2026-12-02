@@ -38,8 +38,9 @@ function SongList({ songs, reorderKey }: { songs: Song[]; reorderKey: string | n
     <ReorderList
       items={songs}
       keyOf={(x) => x.id}
-      renderRow={(song) => (
+      renderRow={(song, handle) => (
         <SongRow
+          handle={handle}
           song={song}
           pl={songPlaylist(s, song)}
           fav={s.favs.includes(song.id)}
@@ -77,8 +78,9 @@ export function PlaylistsScreen() {
             keyOf={(p) => p.id}
             onReorder={reorderPlaylists}
             onHold={(pl) => openSheet({ kind: 'playlistForm', editId: pl.id })}
-            renderRow={(pl) => (
+            renderRow={(pl, handle) => (
               <PlaylistRow
+                handle={handle}
                 pl={pl}
                 count={playlistSongs(s, pl).length}
                 onPress={() => openPlaylist(pl.id)}

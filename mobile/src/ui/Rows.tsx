@@ -40,8 +40,8 @@ function PressRow({ kind, onPress, children }: { kind: 'song' | 'pl'; onPress: (
   );
 }
 
-export function PlaylistRow({ pl, count, onPress, onCopy, onDelete }: {
-  pl: Playlist; count: number; onPress: () => void; onCopy: () => void; onDelete: () => void;
+export function PlaylistRow({ pl, count, onPress, onCopy, onDelete, handle }: {
+  pl: Playlist; count: number; onPress: () => void; onCopy: () => void; onDelete: () => void; handle?: ReactNode;
 }) {
   const desc = [pl.desc, count ? pluralSongs(count) : ''].filter(Boolean).join(' · ');
   return (
@@ -55,13 +55,13 @@ export function PlaylistRow({ pl, count, onPress, onCopy, onDelete }: {
         <Feather name="copy" size={17} color={C.text3} />
       </Pressable>
       <DelBtn onPress={onDelete} />
-      <Text style={styles.arr}>›</Text>
+      {handle ?? <Text style={styles.arr}>›</Text>}
     </PressRow>
   );
 }
 
-export function SongRow({ song, pl, fav, onPress, onDelete }: {
-  song: Song; pl?: Playlist; fav: boolean; onPress: () => void; onDelete: () => void;
+export function SongRow({ song, pl, fav, onPress, onDelete, handle }: {
+  song: Song; pl?: Playlist; fav: boolean; onPress: () => void; onDelete: () => void; handle?: ReactNode;
 }) {
   return (
     <PressRow kind="song" onPress={onPress}>
@@ -71,7 +71,7 @@ export function SongRow({ song, pl, fav, onPress, onDelete }: {
         {song.artist ? <Text style={[styles.sub, { marginTop: 2 }]}>{song.artist}</Text> : null}
       </View>
       <DelBtn onPress={onDelete} />
-      <Text style={styles.arr}>›</Text>
+      {handle ?? <Text style={styles.arr}>›</Text>}
     </PressRow>
   );
 }
