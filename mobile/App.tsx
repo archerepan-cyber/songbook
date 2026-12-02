@@ -1,6 +1,6 @@
 // Корень приложения: фон, экраны, таб-бар, свайпы, шторки
 
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Animated, BackHandler, Easing, ImageBackground, Pressable, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { GestureDetector, GestureHandlerRootView, usePanGesture } from 'react-native-gesture-handler';
@@ -88,20 +88,29 @@ function Screens() {
   const blocked = useRef(false);
   const lock = useCallback((on: boolean) => { if (on) blocked.current = true; }, []);
 
+  // Гаснет только старый экран; новый показывается сразу целиком (у него
+  // своя, нетронутая видимость — поэтому чёрный экран не может «залипнуть»).
   const fade = useRef(new Animated.Value(1)).current;
-  const busy = useRef(false);
-  // Новый экран показан — возвращаем видимость (в том же кадре)
-  useLayoutEffect(() => { busy.current = false; fade.setValue(1); }, [nav.screen, nav.playlistId, nav.songId, nav.preview, fade]);
+  const [fading, setFading] = useState<{ from: Screen; dir: 'left' | 'right' } | null>(null);
+  useEffect(() => {
+    if (!fading) return;
+    fade.setValue(1);
+    const anim = Animated.timing(fade, { toValue: 0, duration: 60, easing: Easing.ease, useNativeDriver: true });
+    anim.start(() => swipe(fading.dir));
+    return () => anim.stop();
+  }, [fading, fade]);
+  const fadingRef = useRef(fading);
+  fadingRef.current = fading;
+  // Перешли — старый экран уже скрыт, сбрасываем
+  useEffect(() => { setFading(null); }, [nav.screen, nav.playlistId, nav.songId, nav.preview]);
 
   const finish = (dx: number, dy: number) => {
     markSwipe(false);
-    if (blocked.current || busy.current || isSwipeEditing()) return;
+    if (blocked.current || fadingRef.current || isSwipeEditing()) return;
     if (Math.abs(dx) <= 50 || Math.abs(dy) > Math.abs(dx)) return;
     const dir = dx > 0 ? 'right' : 'left';
     if (!swipeTarget(dir, getNav())) return;
-    busy.current = true;
-    Animated.timing(fade, { toValue: 0, duration: 60, easing: Easing.ease, useNativeDriver: true })
-      .start(() => swipe(dir));
+    setFading({ from: getNav().screen, dir });
   };
 
   const pan = usePanGesture({
@@ -118,7 +127,9 @@ function Screens() {
   // Вкладки остаются «живыми» в фоне — поиск и прокрутка не сбрасываются.
   // Виден только текущий экран.
   const slot = (s: Screen, child: ReactNode) => (
-    <View key={s} style={s === nav.screen ? styles.flex : styles.hidden}>{child}</View>
+    <Animated.View key={s} style={s === nav.screen ? [styles.flex, fading?.from === s ? { opacity: fade } : null] : styles.hidden}>
+      {child}
+    </Animated.View>
   );
 
   return (
@@ -130,14 +141,14 @@ function Screens() {
           onTouchStartCapture={(e) => { blocked.current = e.nativeEvent.touches.length > 1; }}
           onTouchMoveCapture={(e) => { if (e.nativeEvent.touches.length > 1) blocked.current = true; }}
         >
-          <Animated.View style={[styles.flex, { opacity: fade }]}>
+          <View style={styles.flex}>
             {slot('pl', <PlaylistsM />)}
             {slot('songs', nav.playlistId ? <SongsM key={nav.playlistId} playlistId={nav.playlistId} /> : null)}
             {slot('rep', <RepertoireM />)}
             {slot('inet', <SearchM />)}
             {slot('settings', <SettingsM />)}
             {nav.screen === 'detail' ? slot('detail', <SongScreen />) : null}
-          </Animated.View>
+          </View>
           {nav.screen === 'detail' ? null : <TabBar active={tabOf(nav.screen)} />}
         </View>
       </GestureDetector>
