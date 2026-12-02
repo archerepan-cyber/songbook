@@ -8,7 +8,7 @@ import * as Haptics from 'expo-haptics';
 import type { Playlist, Song } from '../types';
 import { pluralSongs } from '../utils/misc';
 import { C } from './theme';
-import { guard } from '../nav/swipe';
+import { guard, onSwipeStart } from '../nav/swipe';
 import { PlaylistCover, SongCover } from './common';
 
 /** Лёгкий щелчок на каждый тап по строке */
@@ -26,8 +26,12 @@ function PressRow({ kind, onPress, children }: { kind: 'song' | 'pl'; onPress: (
   }).start();
   const scale = v.interpolate({ inputRange: [0, 1], outputRange: [1, kind === 'song' ? 0.96 : 0.97] });
   const opacity = kind === 'pl' ? v.interpolate({ inputRange: [0, 1], outputRange: [1, 0.8] }) : 1;
+  // Палец пошёл вбок (свайп экрана) — строка сразу «отжимается»
+  const unsub = useRef<(() => void) | null>(null);
+  const pressIn = () => { go(1); unsub.current?.(); unsub.current = onSwipeStart(() => { v.stopAnimation(); v.setValue(0); }); };
+  const pressOut = () => { unsub.current?.(); unsub.current = null; go(0); };
   return (
-    <Pressable onPress={guard(() => { click(); onPress(); })} onPressIn={() => go(1)} onPressOut={() => go(0)}>
+    <Pressable onPress={guard(() => { click(); onPress(); })} onPressIn={pressIn} onPressOut={pressOut}>
       <Animated.View style={[styles.row, { opacity, transform: [{ scale }] }]}>
         {kind === 'song' ? <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.pressed, { opacity: v }]} /> : null}
         {children}

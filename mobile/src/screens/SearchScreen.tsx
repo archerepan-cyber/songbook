@@ -58,6 +58,9 @@ export function SearchScreen() {
     toast('Добавлено: ' + song.title);
   };
 
+  /** Закрыть найденную песню, ничего не добавляя, — назад к поиску и истории. */
+  const cancelFound = () => { setFound(null); setQ(''); setStatus({ kind: 'idle' }); };
+
   const showHistory = !q.trim() && !found && status.kind !== 'loading' && app.history.length > 0;
 
   return (
@@ -83,12 +86,12 @@ export function SearchScreen() {
           <View style={{ marginBottom: 12 }}>
             <View style={styles.histHead}>
               <Text style={styles.histTitle}>История поиска</Text>
-              {app.history.length > 3 ? <Pressable onPress={clearHistory}><Text style={styles.histClear}>🗑 Очистить всё</Text></Pressable> : null}
+              {app.history.length > 3 ? <Pressable onPress={guard(clearHistory)}><Text style={styles.histClear}>🗑 Очистить всё</Text></Pressable> : null}
             </View>
             {app.history.map((h) => (
-              <Pressable key={h} style={styles.histItem} onPress={() => run(h)}>
+              <Pressable key={h} style={styles.histItem} onPress={guard(() => run(h))}>
                 <Text style={styles.histText} numberOfLines={1}>{h}</Text>
-                <Pressable hitSlop={10} onPress={() => removeHistory(h)}><Text style={styles.histDel}>✕</Text></Pressable>
+                <Pressable hitSlop={10} onPress={guard(() => removeHistory(h))}><Text style={styles.histDel}>✕</Text></Pressable>
               </Pressable>
             ))}
           </View>
@@ -121,17 +124,20 @@ export function SearchScreen() {
               <Text style={styles.previewHint}>Нажмите на текст, чтобы открыть целиком</Text>
             </Pressable>
             <View style={styles.cardActions}>
-              <Pressable onPress={() => openSheet({ kind: 'playlistForm', onCreated: (pl) => add(pl.id) })}>
+              <Pressable onPress={guard(() => openSheet({ kind: 'playlistForm', onCreated: (pl) => add(pl.id) }))}>
                 <Text style={styles.createPl}>＋ Создать плейлист</Text>
               </Pressable>
               <Text style={styles.addLbl}>ДОБАВИТЬ В ПЛЕЙЛИСТ</Text>
               {app.playlists.map((pl) => (
-                <Pressable key={pl.id} style={({ pressed }) => [styles.plBtn, { backgroundColor: pressed ? theme.bg4 : theme.bg3 }]} onPress={() => add(pl.id)}>
+                <Pressable key={pl.id} style={({ pressed }) => [styles.plBtn, { backgroundColor: pressed ? theme.bg4 : theme.bg3 }]} onPress={guard(() => add(pl.id))}>
                   <PlaylistCover pl={pl} size={28} radius={6} />
                   <Text style={styles.plBtnTxt} numberOfLines={1}>{pl.name}</Text>
                 </Pressable>
               ))}
-              <Pressable onPress={() => add('')}><Text style={styles.noPl}>Добавить без плейлиста</Text></Pressable>
+              <Pressable onPress={guard(() => add(''))}><Text style={styles.noPl}>Добавить без плейлиста</Text></Pressable>
+              <Pressable style={[styles.cancelBtn, { backgroundColor: theme.bg3 }]} onPress={guard(cancelFound)}>
+                <Text style={styles.cancelTxt}>Отмена</Text>
+              </Pressable>
             </View>
           </View>
         ) : null}
@@ -167,5 +173,7 @@ const styles = StyleSheet.create({
   addLbl: { color: C.text3, fontSize: 12, fontWeight: '600', letterSpacing: 0.6, marginTop: 4 },
   plBtn: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 10 },
   plBtnTxt: { color: C.text, fontSize: 14, fontWeight: '500', flex: 1 },
+  cancelBtn: { marginTop: 4, padding: 14, borderRadius: 12, alignItems: 'center' },
+  cancelTxt: { color: C.text2, fontSize: 15, fontWeight: '600' },
   noPl: { color: C.text3, fontSize: 13, textDecorationLine: 'underline', paddingVertical: 8 },
 });

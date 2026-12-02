@@ -37,10 +37,14 @@ export const isSwipeEditing = () => editing;
 // ── Пока листаешь экран, нажатия на строки не срабатывают ──
 let swiping = false;
 let swipeEndedAt = 0;
+const swipeStartSubs = new Set<() => void>();
+/** Позвать fn, когда палец пошёл вбок (начался свайп экрана). Возвращает отписку. */
+export function onSwipeStart(fn: () => void) { swipeStartSubs.add(fn); return () => { swipeStartSubs.delete(fn); }; }
 export function markSwipe(on: boolean) {
   if (swiping === on) return;
   swiping = on;
-  if (!on) swipeEndedAt = Date.now();
+  if (on) swipeStartSubs.forEach((f) => f());
+  else swipeEndedAt = Date.now();
 }
 let pressBlockedUntil = 0;
 /** После удержания строки отпускание пальца не должно открыть песню. */

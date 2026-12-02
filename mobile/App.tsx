@@ -83,7 +83,7 @@ function Screens() {
   // Касания только «подсматриваем», ничего не перехватывая. Направление
   // решается после первых 8 точек: вбок — свайп, вверх-вниз — прокрутка.
   // Отпустил палец дальше 50 точек вбок — текущий экран за 0,2 с
-  // растворяется, затем открывается соседний (новый — сразу целиком).
+  // быстро растворяется, затем открывается соседний (новый — сразу целиком).
   const t = useRef({ sx: 0, sy: 0, lx: 0, ly: 0, axis: null as 'x' | 'y' | null, dragging: false, blocked: false });
   const lock = useCallback((on: boolean) => { if (on) { t.current.blocked = true; t.current.dragging = false; markSwipe(false); } }, []);
 
@@ -92,7 +92,7 @@ function Screens() {
   useEffect(() => {
     if (!fading) return;
     fade.setValue(1);
-    const anim = Animated.timing(fade, { toValue: 0, duration: 200, easing: Easing.ease, useNativeDriver: true });
+    const anim = Animated.timing(fade, { toValue: 0, duration: 90, easing: Easing.ease, useNativeDriver: true });
     anim.start(() => swipe(fading.dir));
     return () => anim.stop();
   }, [fading, fade]);
