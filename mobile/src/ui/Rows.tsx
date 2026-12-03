@@ -74,7 +74,7 @@ export function SongRow({ song, pl, fav, favColor, onPress, onLongPress, onDelet
     <PressRow kind="song" onPress={onPress} onLongPress={onLongPress} handle={handle}>
       <SongCover song={song} pl={pl} />
       <View style={styles.info}>
-        <Text style={styles.songName} numberOfLines={1}>{song.title}{fav ? <Text style={{ color: favColor || C.text }}> ♥</Text> : null}</Text>
+        <Text style={styles.songName} numberOfLines={1}>{fav ? <Text style={{ color: favColor || C.text }}>♥ </Text> : null}{song.title}</Text>
         {song.artist ? <Text style={[styles.sub, { marginTop: 2 }]}>{song.artist}</Text> : null}
       </View>
       <DelBtn onPress={onDelete} />
