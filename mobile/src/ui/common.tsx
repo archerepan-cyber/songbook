@@ -87,9 +87,9 @@ export function PlaylistCover({ pl, size = 62, radius = 10 }: { pl: Playlist; si
 /** Своя обложка → обложка плейлиста → иконка инструмента на цвете плейлиста. */
 export function SongCover({ song, pl, size = 52 }: { song: Song; pl?: Playlist; size?: number }) {
   const uri = song.cover || pl?.img;
-  if (uri) return <Image source={{ uri }} style={{ width: size, height: size, borderRadius: 8 }} />;
+  if (uri) return <Image source={{ uri }} style={{ width: size, height: size, borderRadius: 10 }} />;
   return (
-    <View style={[styles.cover, { width: size, height: size, borderRadius: 8, backgroundColor: pl?.color || '#3a3a3c' }]}>
+    <View style={[styles.cover, { width: size, height: size, borderRadius: 10, backgroundColor: pl?.color || '#3a3a3c' }]}>
       <Text style={{ fontSize: size * 0.45 }}>{song.instr === 'Piano' ? '🎹' : '🎸'}</Text>
     </View>
   );

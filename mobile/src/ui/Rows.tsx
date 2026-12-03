@@ -72,7 +72,7 @@ export function SongRow({ song, pl, fav, favColor, onPress, onLongPress, onDelet
 }) {
   return (
     <PressRow kind="song" onPress={onPress} onLongPress={onLongPress} handle={handle}>
-      <SongCover song={song} pl={pl} />
+      <SongCover song={song} pl={pl} size={62} />
       {/* Место под сердечко есть у всех песен — при отметке название и исполнитель не сдвигаются */}
       <View style={styles.songInfo}>
         <View style={styles.heartCol}>
@@ -110,7 +110,7 @@ const styles = StyleSheet.create({
   // Сердечко по центру своего места, зазор до картинки и до названия одинаковый — 7
   heartCol: { width: 14, marginLeft: -7, marginRight: 7, alignItems: 'center' },
   plName: { color: C.text, fontSize: 16, fontWeight: '600' },
-  songName: { color: C.text, fontSize: 16, fontWeight: '500' },
+  songName: { color: C.text, fontSize: 16, fontWeight: '600' },
   sub: { color: C.text3, fontSize: 13, marginTop: 3, lineHeight: 17.5 },
   copyBtn: { paddingVertical: 6, paddingHorizontal: 4 },
   delBtn: { paddingVertical: 6, paddingLeft: 8, paddingRight: 2 },
