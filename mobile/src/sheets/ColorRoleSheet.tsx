@@ -99,6 +99,7 @@ export function ColorRoleSheet({ visible, role: roleProp }: { visible: boolean; 
   return (
     // Свайп вниз / тап по фону — оставить выбранное (оно уже видно); вернуть как было — «Отмена»
     <Sheet visible={visible} onClose={closeSheet} title={label}>
+      <View style={styles.body}>
       <View style={styles.previewRow}>
         <View style={[styles.preview, { backgroundColor: preview }]} />
         <View style={{ flex: 1 }}>
@@ -126,6 +127,7 @@ export function ColorRoleSheet({ visible, role: roleProp }: { visible: boolean; 
       <Slider minimumValue={0} maximumValue={1} step={0.01} value={hsl[2]}
         onValueChange={(v) => slide(2, v, false)} onSlidingComplete={(v) => slide(2, v, true)}
         minimumTrackTintColor={preview} maximumTrackTintColor={theme.bg4} />
+      </View>
 
       <Buttons onCancel={cancel} onSave={closeSheet} saveLabel="Готово" />
     </Sheet>
@@ -133,6 +135,7 @@ export function ColorRoleSheet({ visible, role: roleProp }: { visible: boolean; 
 }
 
 const styles = themed(() => StyleSheet.create({
+  body: { paddingHorizontal: 20, paddingBottom: 14 },  // отступы как у полей в других шторках
   previewRow: { flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 6 },
   preview: { width: 56, height: 56, borderRadius: 14, borderWidth: 2, borderColor: C.sep },
   hex: { color: C.text, fontSize: 17, fontWeight: '600' },
