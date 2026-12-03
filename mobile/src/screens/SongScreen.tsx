@@ -233,6 +233,7 @@ export function SongScreen() {
 
   // ── Правка названия / исполнителя / текста ──
   const [metaEdit, setMetaEdit] = useState(false);
+  const [lyricsFocus, setLyricsFocus] = useState(false);
   // Пока открыта правка текста, свайп не листает экраны (как на сайте)
   useEffect(() => { setSwipeEditing(metaEdit); return () => setSwipeEditing(false); }, [metaEdit]);
   const [mTitle, setMTitle] = useState('');
@@ -246,7 +247,7 @@ export function SongScreen() {
     setMetaEdit(true);
     setBarHidden(true);
   };
-  const closeMetaEdit = () => { setMetaEdit(false); setBarHidden(false); };
+  const closeMetaEdit = () => { setMetaEdit(false); setLyricsFocus(false); setBarHidden(false); };
   const saveMetaEdit = () => {
     const title = mTitle.trim();
     if (!title) { toast('Введите название'); return; }
@@ -330,17 +331,25 @@ export function SongScreen() {
       ) : null}
 
       {metaEdit ? (
-        <View style={[styles.metaPanel, { paddingBottom: insets.bottom + 8, backgroundColor: theme.hasImage ? 'rgba(0,0,0,0.5)' : theme.bg2 }]}>
-          <Text style={styles.mepLbl}>Название</Text>
-          <TextInput value={mTitle} onChangeText={setMTitle} style={[styles.mepInput, { backgroundColor: theme.bg3 }]} placeholder="Название песни" placeholderTextColor={C.text3} />
-          <Text style={styles.mepLbl}>Исполнитель</Text>
-          <TextInput value={mArtist} onChangeText={setMArtist} style={[styles.mepInput, { backgroundColor: theme.bg3 }]} placeholder="Исполнитель" placeholderTextColor={C.text3} />
-          <Text style={styles.mepLbl}>Текст песни</Text>
-          <TextInput value={mLyrics} onChangeText={setMLyrics} multiline scrollEnabled style={[styles.mepInput, styles.mepArea, { backgroundColor: theme.bg3 }]} placeholder="Вставьте текст..." placeholderTextColor={C.text3} />
-          <View style={styles.mepActions}>
-            <Pressable style={[styles.mepCancel, { backgroundColor: theme.bg3 }]} onPress={closeMetaEdit}><Text style={styles.mepCancelTxt}>Отмена</Text></Pressable>
-            <Pressable style={styles.mepSave} onPress={saveMetaEdit}><Text style={styles.mepSaveTxt}>Сохранить</Text></Pressable>
+        <View style={[styles.metaPanel, { paddingBottom: lyricsFocus ? 10 : insets.bottom + 8, backgroundColor: theme.hasImage ? 'rgba(0,0,0,0.5)' : theme.bg2 }]}>
+          <View style={styles.mepTop}>
+            <Pressable hitSlop={10} onPress={closeMetaEdit}><Text style={styles.mepTopCancel}>Отмена</Text></Pressable>
+            <Pressable hitSlop={10} onPress={saveMetaEdit}><Text style={styles.mepTopSave}>Сохранить</Text></Pressable>
           </View>
+          {!lyricsFocus ? (
+            <>
+              <Text style={styles.mepLbl}>Название</Text>
+              <TextInput value={mTitle} onChangeText={setMTitle} style={[styles.mepInput, { backgroundColor: theme.bg3 }]} placeholder="Название песни" placeholderTextColor={C.text3} />
+              <Text style={styles.mepLbl}>Исполнитель</Text>
+              <TextInput value={mArtist} onChangeText={setMArtist} style={[styles.mepInput, { backgroundColor: theme.bg3 }]} placeholder="Исполнитель" placeholderTextColor={C.text3} />
+              <Text style={styles.mepLbl}>Текст песни</Text>
+            </>
+          ) : null}
+          <TextInput
+            value={mLyrics} onChangeText={setMLyrics} multiline scrollEnabled
+            onFocus={() => setLyricsFocus(true)} onBlur={() => setLyricsFocus(false)}
+            style={[styles.mepInput, styles.mepArea, { backgroundColor: theme.bg3 }]} placeholder="Вставьте текст..." placeholderTextColor={C.text3}
+          />
         </View>
       ) : null}
 
@@ -448,12 +457,10 @@ const styles = StyleSheet.create({
   metaPanel: { flex: 1, paddingHorizontal: 16, paddingTop: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.sep },
   mepLbl: { color: C.text3, fontSize: 11, fontWeight: '600', letterSpacing: 0.5, textTransform: 'uppercase', marginBottom: 6 },
   mepInput: { borderRadius: 12, paddingHorizontal: 14, paddingVertical: 13, fontSize: 16, color: C.text, marginBottom: 12 },
-  mepArea: { flex: 1, minHeight: 80, textAlignVertical: 'top', lineHeight: 26 },
-  mepActions: { flexDirection: 'row', gap: 10, marginBottom: 16 },
-  mepCancel: { flex: 1, padding: 13, borderRadius: 12, alignItems: 'center' },
-  mepCancelTxt: { color: C.text2, fontSize: 15, fontWeight: '600' },
-  mepSave: { flex: 2, padding: 13, borderRadius: 12, alignItems: 'center', backgroundColor: C.accent },
-  mepSaveTxt: { color: '#fff', fontSize: 15, fontWeight: '700' },
+  mepArea: { flex: 1, minHeight: 80, marginBottom: 0, textAlignVertical: 'top', lineHeight: 26 },
+  mepTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingBottom: 12 },
+  mepTopCancel: { color: C.text2, fontSize: 16 },
+  mepTopSave: { color: C.accent, fontSize: 16, fontWeight: '700' },
 
   lyrics: { transformOrigin: 'top left' },
   section: { color: C.section, fontWeight: '700', letterSpacing: 1.8, textTransform: 'uppercase' },
