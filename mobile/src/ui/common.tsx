@@ -1,8 +1,8 @@
 // Общие кусочки интерфейса: шапка, строка поиска, обложки, нижняя шторка, пустой список
 
-import { Children, isValidElement, useEffect, useState, type ReactNode } from 'react';
+import { Children, isValidElement, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  Image, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions,
+  Animated, Image, Keyboard, KeyboardAvoidingView, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions,
   type StyleProp, type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -117,18 +117,86 @@ export function Sheet({ visible, onClose, title, children, scroll = true }: {
   const all = Children.toArray(children);
   const footer = all.filter((c) => isValidElement(c) && c.type === Buttons);
   const body = all.filter((c) => !(isValidElement(c) && c.type === Buttons));
+
+  // ── Свайп вниз закрывает шторку ──
+  // Шторка едет за пальцем; отпустил ниже порога или резко — уезжает и закрывается,
+  // иначе пружинит обратно. Пока открыта клавиатура — выключено (чтобы не потерять ввод).
+  const dragY = useRef(new Animated.Value(0)).current;
+  const sheetH = useRef(400);
+  const closing = useRef(false);
+  const live = useRef({ onClose, kb });
+  live.current = { onClose, kb };
+  // Прокрутка внутри шторки: если всё помещается — прокрутку выключаем,
+  // и свайп ловится по всей шторке; если не помещается — закрываем оттягиванием вниз от верха.
+  const [boxH, setBoxH] = useState(0);
+  const [contentH, setContentH] = useState(0);
+  const needScroll = scroll && contentH > boxH + 1;
+
+  useEffect(() => {
+    if (visible) { closing.current = false; dragY.setValue(0); }
+  }, [visible, dragY]);
+
+  const dismiss = (vy = 0) => {
+    if (closing.current) return;
+    closing.current = true;
+    Animated.timing(dragY, {
+      toValue: sheetH.current + 40,
+      duration: Math.max(120, Math.min(260, 260 - vy * 60)),
+      useNativeDriver: true,
+    }).start(() => live.current.onClose());
+  };
+
+  const pan = useRef(PanResponder.create({
+    onMoveShouldSetPanResponder: (_e, g) =>
+      !live.current.kb && !closing.current && g.dy > 8 && Math.abs(g.dy) > Math.abs(g.dx) * 1.3,
+    onPanResponderMove: (_e, g) => dragY.setValue(Math.max(0, g.dy)),
+    onPanResponderRelease: (_e, g) => {
+      if (g.dy > Math.min(120, sheetH.current * 0.3) || g.vy > 0.9) dismiss(g.vy);
+      else Animated.spring(dragY, { toValue: 0, useNativeDriver: true, bounciness: 4 }).start();
+    },
+    onPanResponderTerminate: () => Animated.spring(dragY, { toValue: 0, useNativeDriver: true }).start(),
+    onPanResponderTerminationRequest: () => false,
+  })).current;
+
+  const backdropOpacity = dragY.interpolate({ inputRange: [0, 500], outputRange: [1, 0], extrapolate: 'clamp' });
+
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <Pressable style={styles.backdrop} onPress={onClose} />
-        <View style={[styles.sheet, { backgroundColor: t.hasImage ? 'rgba(20,20,20,0.97)' : t.bg2, paddingBottom: kb ? 10 : insets.bottom + 12 }]}>
+        <Animated.View style={{ flex: 1, opacity: backdropOpacity }}>
+          <Pressable style={styles.backdrop} onPress={onClose} />
+        </Animated.View>
+        <Animated.View
+          {...pan.panHandlers}
+          onLayout={(e) => { sheetH.current = e.nativeEvent.layout.height; }}
+          style={[styles.sheet, {
+            backgroundColor: t.hasImage ? 'rgba(20,20,20,0.97)' : t.bg2,
+            paddingBottom: kb ? 10 : insets.bottom + 12,
+            transform: [{ translateY: dragY }],
+          }]}
+        >
           <View style={styles.drag} />
           {title ? <Text style={styles.sheetTitle} numberOfLines={2}>{title}</Text> : null}
           {scroll
-            ? <ScrollView style={styles.sheetBody} keyboardShouldPersistTaps="handled">{body}</ScrollView>
+            ? (
+              <ScrollView
+                style={styles.sheetBody}
+                keyboardShouldPersistTaps="handled"
+                scrollEnabled={needScroll || kb}
+                onLayout={(e) => setBoxH(e.nativeEvent.layout.height)}
+                onContentSizeChange={(_w, h) => setContentH(h)}
+                scrollEventThrottle={16}
+                onScrollEndDrag={(e) => {
+                  // длинный список: оттянул вниз от самого верха — закрыть
+                  if (!kb && e.nativeEvent.contentOffset.y < -60) dismiss();
+                }}
+              >
+                {body}
+              </ScrollView>
+            )
             : <View style={styles.sheetBody}>{body}</View>}
           {footer.length ? <View style={styles.sheetFooter}>{footer}</View> : null}
-        </View>
+        </Animated.View>
       </KeyboardAvoidingView>
     </Modal>
   );
