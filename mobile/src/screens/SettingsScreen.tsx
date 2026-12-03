@@ -48,6 +48,7 @@ export function SettingsScreen() {
   const [stripW, setStripW] = useState(0);        // ширина видимой части ленты
   const [onPalettes, setOnPalettes] = useState(false);
   const onPalRef = useRef(false);
+  const stripRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
 
   const pickImage = async () => {
     const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], base64: true, quality: 0.5 });
@@ -92,6 +93,7 @@ export function SettingsScreen() {
         {/* Лента: первая страница — цвета фона, дальше палитры. Пока палец на ней, вкладки не листаются. */}
         <NoSwipe style={styles.strip}>
           <ScrollView
+            ref={stripRef}
             horizontal
             showsHorizontalScrollIndicator={false}
             decelerationRate="fast"
@@ -111,6 +113,10 @@ export function SettingsScreen() {
                   style={[styles.preset, { backgroundColor: c }, bg.type === 'color' && bg.value === c && styles.presetActive]}
                 />
               ))}
+              {/* Стрелка «дальше — палитры»: тонкий уголок цвета полосок между строками */}
+              <Pressable style={styles.arrow} hitSlop={10} onPress={() => stripRef.current?.scrollTo({ x: stripW, animated: true })}>
+                <View style={styles.chevron} />
+              </Pressable>
             </View>
             <View style={styles.palettes}>
               {PALETTES.map((pal, i) => {
@@ -180,6 +186,11 @@ const styles = themed(() => StyleSheet.create({
   label: { marginBottom: 12 },
   strip: { marginHorizontal: -20, marginBottom: 16 },
   presets: { flexDirection: 'row', flexWrap: 'wrap', alignContent: 'flex-start', gap: 10, paddingHorizontal: 20 },
+  arrow: { position: 'absolute', right: 14, top: 0, bottom: 0, width: 24, alignItems: 'center', justifyContent: 'center' },
+  chevron: {
+    width: 11, height: 11, marginRight: 4, transform: [{ rotate: '45deg' }],
+    borderTopWidth: 1.5, borderRightWidth: 1.5, borderColor: C.text3, opacity: 0.55,
+  },
   palettes: { flexDirection: 'row', gap: PAL_GAP, paddingLeft: 20, paddingRight: 20 },
   palette: {
     width: PAL_W, flexDirection: 'row', flexWrap: 'wrap', gap: SQ_GAP, padding: PAL_PAD,

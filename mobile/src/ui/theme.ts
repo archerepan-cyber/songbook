@@ -64,9 +64,10 @@ export const overlayLabel = (v: number) => Math.round(((v - 50) / 40) * 100);
 export function themeFromPrefs(prefs: Prefs): Theme {
   const bg = prefs.bg;
   if (bg.type === 'palette') {
-    // Фон палитры уже подобран тёмным, затемнение поверх не нужно
+    // Фон палитры уже подобран тёмным, поэтому затемнение мягче: ползунок 50…90 → 0…0.6
+    // (на минимуме — фон палитры как есть). Тёмнее фон — текст только лучше читается.
     const c = paletteColors(bg.colors);
-    return { bg: c.bg, bg2: c.bg2, bg3: c.bg3, bg4: c.bg4, colors: c, hasImage: false, overlayAlpha: 0 };
+    return { bg: c.bg, bg2: c.bg2, bg3: c.bg3, bg4: c.bg4, colors: c, hasImage: false, overlayAlpha: ((prefs.overlay - 50) / 40) * 0.6 };
   }
   const D = DEFAULT_COLORS;
   if (bg.type === 'color') {
