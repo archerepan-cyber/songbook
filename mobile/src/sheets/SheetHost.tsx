@@ -92,7 +92,7 @@ function SongFormSheet({ visible, playlistId }: { visible: boolean; playlistId?:
       <Field label="Тональность / Аккорды"><Input value={key} onChangeText={setKey} placeholder="Am, G, F#m... или Am-G-Em-C" autoCapitalize="none" autoCorrect={false} /></Field>
       {!playlistId ? (
         <Field label="Плейлист">
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 8 }}>
             <Chip active={!plId} label="Без плейлиста" onPress={() => setPlId('')} bg={t.bg3} />
             {app.playlists.map((p) => <Chip key={p.id} active={plId === p.id} label={p.name} onPress={() => setPlId(p.id)} bg={t.bg3} />)}
           </ScrollView>
@@ -273,7 +273,7 @@ function BatchSheet({ visible }: { visible: boolean }) {
         <Input value={text} onChangeText={setText} multiline placeholder={'Исполнитель - Название\nИсполнитель 2 - Название 2'} editable={phase === 'idle'} autoCorrect={false} />
       </Field>
       <Field label="Добавить в плейлист">
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 8 }}>
           <Chip active={!plId} label="Без плейлиста" onPress={() => setPlId('')} bg={t.bg3} />
           {app.playlists.map((p) => <Chip key={p.id} active={plId === p.id} label={p.name} onPress={() => setPlId(p.id)} bg={t.bg3} />)}
         </ScrollView>
