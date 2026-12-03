@@ -25,7 +25,7 @@ export function ToastHost() {
       if (timer.current) clearTimeout(timer.current);
       timer.current = setTimeout(() => {
         Animated.timing(opacity, { toValue: 0, duration: 200, useNativeDriver: true }).start();
-      }, 2400);
+      }, p === 'center' ? 1000 : 2400); // в центре — 1 с, внизу — 2,4 с как на сайте
     };
     return () => { show = null; };
   }, [opacity]);
