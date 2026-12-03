@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Animated, StyleSheet, Text, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { C, TAB_H } from './theme';
+import { C, TAB_H, themed } from './theme';
 
 type Place = 'bottom' | 'center';
 let show: ((msg: string, place: Place) => void) | null = null;
@@ -37,7 +37,7 @@ export function ToastHost() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   wrap: { position: 'absolute', alignSelf: 'center', backgroundColor: C.bg4, paddingHorizontal: 22, paddingVertical: 11, borderRadius: 24, maxWidth: '90%', zIndex: 999 },
   text: { color: C.text, fontSize: 14, fontWeight: '500', textAlign: 'center' },
-});
+}));

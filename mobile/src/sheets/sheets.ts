@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from 'react';
 import type { FoundSong, Playlist } from '../types';
+import type { RoleKey } from '../ui/scheme';
 
 export type SheetState =
   | { kind: 'none' }
@@ -9,7 +10,8 @@ export type SheetState =
   | { kind: 'songForm'; playlistId?: string }
   | { kind: 'playlistForm'; editId?: string; onCreated?: (pl: Playlist) => void }
   | { kind: 'songActions'; songId: string }
-  | { kind: 'batch' };
+  | { kind: 'batch' }
+  | { kind: 'colorRole'; role: RoleKey };
 
 let sheet: SheetState = { kind: 'none' };
 const listeners = new Set<() => void>();

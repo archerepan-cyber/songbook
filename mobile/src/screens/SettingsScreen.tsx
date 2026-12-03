@@ -1,4 +1,4 @@
-// «Настройки»: фон приложения и перенос данных с сайта
+// «Настройки»: фон приложения, цвета с фото и перенос данных с сайта
 
 import { useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -10,7 +10,9 @@ import * as Clipboard from 'expo-clipboard';
 
 import { exportData, importFromWeb, setPrefs, useAppState } from '../store/store';
 import { Header, SectionLabel } from '../ui/common';
-import { C, TAB_H, overlayLabel, useTheme } from '../ui/theme';
+import { C, TAB_H, currentScheme, overlayLabel, themed, useTheme } from '../ui/theme';
+import { ROLES, colorsFromPhoto, schemeFromColors } from '../ui/scheme';
+import { openSheet } from '../sheets/sheets';
 import { toast } from '../ui/Toast';
 import { hslToHex, pluralSongs } from '../utils/misc';
 import { pickedImageUri } from '../utils/pickedImage';
@@ -63,6 +65,30 @@ export function SettingsScreen() {
 
   const custom = hslToHex(hue, 35, 22);
 
+  // ── Цвета с фото ──
+  const [busy, setBusy] = useState(false);
+  const scheme = currentScheme(app.prefs, theme);
+  const pickPhotoColors = async () => {
+    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1 });
+    if (res.canceled || !res.assets?.[0]) return;
+    setBusy(true);
+    try {
+      const photo = await colorsFromPhoto(res.assets[0].uri);
+      setPrefs({ scheme: { photo, colors: schemeFromColors(photo) }, bg: { type: 'scheme' } });
+      toast('Цвета применены ✓', 'center');
+    } catch (e) {
+      Alert.alert('Не получилось', e instanceof Error ? e.message : 'Не удалось прочитать фото');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const resetColors = () => {
+    Alert.alert('Вернуть стандартные цвета?', 'Свои цвета частей приложения сбросятся.', [
+      { text: 'Отмена', style: 'cancel' },
+      { text: 'Вернуть', onPress: () => setPrefs({ scheme: null, ...(bg.type === 'scheme' ? { bg: { type: 'none' as const } } : {}) }) },
+    ]);
+  };
+
   return (
     <View style={styles.root}>
       <Header title="Настройки" />
@@ -108,6 +134,35 @@ export function SettingsScreen() {
         </NoSwipe>
         <Text style={styles.small}>{overlayLabel(app.prefs.overlay)}</Text>
 
+        <SectionLabel style={[styles.label, { marginTop: 28 }]}>Цвета</SectionLabel>
+        <Pressable style={[styles.btn, { backgroundColor: theme.bg3 }, busy && { opacity: 0.6 }]} onPress={pickPhotoColors} disabled={busy}>
+          <Text style={[styles.btnTxt, { color: C.accent }]}>{busy ? '⏳ Смотрю на цвета…' : '🎨 Цвета с фото'}</Text>
+        </Pressable>
+        {app.prefs.scheme?.photo.length ? (
+          <View style={styles.photoRow}>
+            {app.prefs.scheme.photo.map((c, i) => <View key={c + i} style={[styles.photoSw, { backgroundColor: c }]} />)}
+          </View>
+        ) : (
+          <Text style={[styles.small, { marginBottom: 10 }]}>Выберите фото — приложение возьмёт из него 6 цветов и раскрасит всё само. Любую часть можно поправить ниже.</Text>
+        )}
+        <View style={[styles.roles, { backgroundColor: theme.bg3 }]}>
+          {ROLES.map((r, i) => (
+            <Pressable
+              key={r.key}
+              onPress={() => openSheet({ kind: 'colorRole', role: r.key })}
+              style={({ pressed }) => [styles.roleRow, i > 0 && styles.roleSep, pressed && { opacity: 0.6 }]}
+            >
+              <Text style={styles.roleTxt} numberOfLines={1}>{r.label}</Text>
+              <View style={[styles.dot, { backgroundColor: scheme[r.key] }]} />
+            </Pressable>
+          ))}
+        </View>
+        {app.prefs.scheme ? (
+          <Pressable style={[styles.btn, { backgroundColor: theme.bg3, marginTop: 10 }]} onPress={resetColors}>
+            <Text style={[styles.btnTxt, { color: C.red }]}>↺ Вернуть стандартные цвета</Text>
+          </Pressable>
+        ) : null}
+
         <SectionLabel style={[styles.label, { marginTop: 28 }]}>Данные</SectionLabel>
         <Pressable style={[styles.btn, { backgroundColor: theme.bg3 }]} onPress={importWeb}>
           <Text style={[styles.btnTxt, { color: C.accent }]}>⬇︎ Перенести песни с сайта</Text>
@@ -124,7 +179,7 @@ export function SettingsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   root: { flex: 1 },
   label: { marginBottom: 12 },
   presets: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 16 },
@@ -135,4 +190,11 @@ const styles = StyleSheet.create({
   btn: { borderRadius: 14, paddingHorizontal: 16, paddingVertical: 14, marginBottom: 10 },
   btnTxt: { fontSize: 15 },
   small: { color: C.text3, fontSize: 13, marginTop: 4 },
-});
+  photoRow: { flexDirection: 'row', gap: 8, marginBottom: 12, marginTop: 2 },
+  photoSw: { flex: 1, height: 28, borderRadius: 8, borderWidth: 1, borderColor: C.sep },
+  roles: { borderRadius: 14, overflow: 'hidden' },
+  roleRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 13, gap: 12 },
+  roleSep: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.sep },
+  roleTxt: { flex: 1, color: C.text, fontSize: 15 },
+  dot: { width: 26, height: 26, borderRadius: 13, borderWidth: 1.5, borderColor: C.sep },
+}));

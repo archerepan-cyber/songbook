@@ -15,7 +15,7 @@ import { PlaylistRow, SongRow } from '../ui/Rows';
 import { ReorderList } from '../ui/ReorderList';
 import { ReorderScrollView } from '../ui/ReorderScroll';
 import { confirmDeletePlaylist, confirmDeleteSong, confirmUnfav, copyPlaylist, copyRepertoire } from '../ui/actions';
-import { TAB_H } from '../ui/theme';
+import { TAB_H, useTheme } from '../ui/theme';
 import { FAV_ID } from '../data/defaults';
 
 const matches = (s: Song, q: string) =>
@@ -60,6 +60,7 @@ function SongList({ songs, reorderKey }: { songs: Song[]; reorderKey: string | n
 
 // ── Плейлисты ──
 export function PlaylistsScreen() {
+  useTheme(); // перерисовать при смене палитры (экран обёрнут в memo)
   const s = useAppState();
   const [q, setQ] = useState('');
   const tabInset = useTabInset();
@@ -108,6 +109,7 @@ export function PlaylistsScreen() {
 
 // ── Весь репертуар ──
 export function RepertoireScreen() {
+  useTheme(); // перерисовать при смене палитры (экран обёрнут в memo)
   const s = useAppState();
   const [q, setQ] = useState('');
   const tabInset = useTabInset();
@@ -129,6 +131,7 @@ export function RepertoireScreen() {
 
 // ── Песни плейлиста ──
 export function SongsScreen({ playlistId }: { playlistId: string }) {
+  useTheme(); // перерисовать при смене палитры (экран обёрнут в memo)
   const s = useAppState();
   const [q, setQ] = useState('');
   const tabInset = useTabInset();

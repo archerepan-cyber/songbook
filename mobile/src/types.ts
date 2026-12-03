@@ -23,13 +23,21 @@ export type Playlist = {
 export type Background =
   | { type: 'none' }
   | { type: 'color'; value: string }
-  | { type: 'image'; uri: string };
+  | { type: 'image'; uri: string }
+  | { type: 'scheme' };   // фон из «Цветов с фото» (prefs.scheme.colors.bg)
+
+/** «Цвета с фото»: 6 цветов, вытянутых из фото, и цвет каждой части приложения. */
+export type ColorScheme = {
+  photo: string[];
+  colors: Record<string, string>;   // ключи — RoleKey из src/ui/scheme.ts
+};
 
 export type Prefs = {
   bg: Background;
   overlay: number;      // 50…90, как ползунок на сайте
   zoom: number;         // 1…3
   speed: number;        // 1…10
+  scheme?: ColorScheme | null;   // свои цвета частей приложения (нет — стандартные)
 };
 
 export type AppState = {
