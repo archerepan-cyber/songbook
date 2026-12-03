@@ -14,6 +14,7 @@ export const ROLES = [
   { key: 'surface', label: 'Карточки, кнопки, поля' },
   { key: 'search', label: 'Поле поиска' },
   { key: 'searchText', label: 'Текст в поле поиска' },
+  { key: 'searchHint', label: 'Подсказка в поле поиска' },
   { key: 'text', label: 'Названия и заголовки' },
   { key: 'text2', label: 'Подписи (исполнитель, тональность)' },
   { key: 'text3', label: 'Подсказки и неактивное' },
@@ -122,7 +123,7 @@ export function schemeFromColors(cols: string[]): SchemeColors {
   const surface = mix(bg, neutral, 0.2);
   return {
     bg, surface,
-    search: surface, searchText: text,
+    search: surface, searchText: text, searchHint: ensure(mix(text, surface, 0.4), surface, 3.5, text),
     text, text2, text3,
     accent, chord, section,
     tabbar: mix(bg, '#000000', 0.3),

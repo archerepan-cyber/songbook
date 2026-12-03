@@ -14,7 +14,7 @@ import { closeSheet } from './sheets';
 
 /** С чем сравнивать читаемость: текст — с его фоном, фон — с текстом на нём. */
 const READ_AGAINST: Record<RoleKey, RoleKey> = {
-  bg: 'text', surface: 'text', search: 'searchText', searchText: 'search',
+  bg: 'text', surface: 'text', search: 'searchText', searchText: 'search', searchHint: 'search',
   text: 'bg', text2: 'bg', text3: 'bg', accent: 'bg', chord: 'bg', section: 'bg',
   tabbar: 'tabOff', tabOff: 'tabbar', sep: 'bg',
 };

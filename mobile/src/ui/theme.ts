@@ -84,7 +84,7 @@ function schemeToColors(c: SchemeColors): Colors {
     accent: c.accent, accent2: c.accent, onAccent,
     red: DEFAULT_COLORS.red, section: c.section, chord: c.chord, playing: c.accent,
     sep: c.sep, tabbar: c.tabbar, tabOff: c.tabOff,
-    searchText: c.searchText, searchHint: mix(c.searchText, c.search, 0.4),
+    searchText: c.searchText, searchHint: c.searchHint ?? mix(c.searchText, c.search, 0.4),   // ?? — сохранённые раньше без подсказки
     chordBar: c.chord,
   };
 }
@@ -115,13 +115,15 @@ export function themeFromPrefs(prefs: Prefs): Theme {
 /** Цвета всех частей приложения сейчас — свои, если заданы, иначе как выглядят стандартные. */
 export function currentScheme(prefs: Prefs, t: Theme): SchemeColors {
   if (prefs.scheme) {
-    const sc = prefs.scheme.colors as SchemeColors;
+    const raw = prefs.scheme.colors as SchemeColors;
+    const sc = raw.searchHint ? raw : { ...raw, searchHint: mix(raw.searchText, raw.search, 0.4) };
     // Фон потом выбрали обычный (цвет, картинка) — показываем настоящий
     return prefs.bg.type === 'scheme' ? sc : { ...sc, bg: t.bg };
   }
   const c = t.colors, bg = t.bg;
   const v: Record<RoleKey, string> = {
     bg, surface: solid(t.bg3, bg), search: solid(t.search, bg), searchText: solid(c.searchText, bg),
+    searchHint: solid(c.searchHint, solid(t.search, bg)),
     text: solid(c.text, bg), text2: solid(c.text2, bg), text3: solid(c.text3, bg),
     accent: c.accent, chord: c.chordBar, section: c.section,
     tabbar: solid(c.tabbar, bg), tabOff: solid(c.tabOff, solid(c.tabbar, bg)), sep: solid(c.sep, bg),
