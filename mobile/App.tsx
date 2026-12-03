@@ -88,8 +88,7 @@ function Screens() {
   // и открывает то, что под ними (как «назад» в приложениях iPhone).
   const { width: W } = useWindowDimensions();
   const [locked, setLocked] = useState(false);
-  // Пока лента вкладок едет, ползунок её не выключает — иначе она замирает между вкладками
-  const lock = useCallback((on: boolean) => { if (on && pagerMoving) return; setLocked(on); }, []);
+  const lock = useCallback((on: boolean) => setLocked(on), []);
   const unlock = () => setLocked(false); // запрет листания живёт одно касание
   const editing = useSwipeEditing();
 
@@ -116,36 +115,18 @@ function Screens() {
   );
 }
 
-/** Лента вкладок сейчас едет (тащат или доезжает) — для lock() выше. */
-let pagerMoving = false;
-
 /** Лента из четырёх вкладок. Набор страниц постоянный — ничего не перестраивается. */
 function TabsPager({ tab, W, enabled }: { tab: Tab; W: number; enabled: boolean }) {
   const ref = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const idx = TABS.indexOf(tab);
   const x = useRef(idx * W);
-  const movingRef = useRef(false);   // лента в движении (тащат или доезжает)
-  const moving = useRef({
-    get current() { return movingRef.current; },
-    set current(v: boolean) { movingRef.current = v; pagerMoving = v; },
-  }).current;
+  const moving = useRef(false);   // лента в движении (тащат или доезжает)
   const dragging = useRef(false); // палец на ленте
-
-  // Встала между вкладками (её остановили на ходу) — доезжает до ближайшей
-  const snapIfStuck = () => {
-    if (dragging.current) return;
-    const page = Math.max(0, Math.min(TABS.length - 1, Math.round(x.current / W)));
-    if (Math.abs(x.current - page * W) < 0.5) return;
-    moving.current = true;
-    ref.current?.scrollTo({ x: page * W, animated: true });
-  };
-  useEffect(() => { if (enabled) snapIfStuck(); }, [enabled, W]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Вкладку выбрали кнопкой внизу (или вернулись из песни) — ставим ленту туда
   useLayoutEffect(() => {
-    if (dragging.current) return;   // палец на ленте — не мешаем
+    if (moving.current) return;
     if (Math.abs(x.current - idx * W) < 1) return;
-    moving.current = false;
     x.current = idx * W;
     ref.current?.scrollTo({ x: idx * W, animated: false });
   }, [idx, W]);
@@ -185,11 +166,6 @@ function TabsPager({ tab, W, enabled }: { tab: Tab; W: number; enabled: boolean 
         markSwipe(false); // нажатия снова работают (через 0,3 с)
         const pos = e.nativeEvent.contentOffset.x;
         if (Math.abs(pos - Math.round(pos / W) * W) < 0.5) settle(pos); // уже стоит ровно
-        // Подстраховка: если через полсекунды так и стоит между вкладками — доехать
-        setTimeout(() => {
-          const at = x.current;
-          setTimeout(() => { if (Math.abs(x.current - at) < 0.5) snapIfStuck(); }, 150); // стоит, а не едет
-        }, 600);
       }}
       onMomentumScrollEnd={(e) => settle(e.nativeEvent.contentOffset.x)}
       keyboardShouldPersistTaps="handled"
