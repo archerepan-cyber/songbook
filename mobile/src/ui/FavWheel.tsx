@@ -7,7 +7,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View, type GestureResponderEvent } from 'react-native';
-import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
+import Animated, { Easing, FadeIn, FadeOut, type SharedValue, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 
 import { usePagerLock } from '../nav/swipe';
@@ -35,9 +35,9 @@ const DOT = 30, DOT_SEL = 42;
 
 const idxOf = (rot: number) => ((Math.round(rot / STEP) % N) + N) % N;
 
-type Wheel = { cx: number; cy: number; rot: number };
+type Wheel = { cx: number; cy: number };
 
-const GRACE_MS = 1000;    // столько колесо ждёт после отпускания пальца
+const GRACE_MS = 500;     // столько колесо ждёт после отпускания пальца
 
 export function useFavWheel({ color, enabled, onTap, onPick }: {
   color?: string;                 // текущий цвет сердечка ('' / undefined — белый)
@@ -49,6 +49,8 @@ export function useFavWheel({ color, enabled, onTap, onPick }: {
   const heartRef = useRef<React.ComponentRef<typeof View>>(null);
   const layerRef = useRef<React.ComponentRef<typeof View>>(null);
   const [wheel, setWheel] = useState<Wheel | null>(null);
+  const [selIdx, setSelIdx] = useState(0);     // нижний кружочек — для цвета сердечка
+  const rotSV = useSharedValue(0);              // поворот колеса крутится без перерисовки экрана
   const pickRef = useRef(onPick);
   pickRef.current = onPick;
   const t = useRef({
@@ -78,7 +80,11 @@ export function useFavWheel({ color, enabled, onTap, onPick }: {
     });
   };
 
-  const show = (rot: number) => { t.rot = rot; setWheel({ cx: t.cx, cy: t.cy, rot }); };
+  const show = (rot: number, animate = false) => {
+    t.rot = rot;
+    rotSV.value = animate ? withTiming(rot, { duration: 220, easing: Easing.out(Easing.cubic) }) : rot;
+  };
+  const setIdx = (i: number) => { t.idx = i; setSelIdx(i); };
 
   const open = () => {
     t.holdTimer = null;
@@ -86,9 +92,10 @@ export function useFavWheel({ color, enabled, onTap, onPick }: {
     t.xStart = t.x;
     const start = Math.max(0, FAV_COLORS.indexOf((color || WHITE).toUpperCase()));
     t.rot0 = start * STEP;
-    t.idx = start;
+    setIdx(start);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
     show(t.rot0);
+    setWheel({ cx: t.cx, cy: t.cy });
   };
 
   const close = () => {
@@ -102,7 +109,7 @@ export function useFavWheel({ color, enabled, onTap, onPick }: {
   const release = () => {
     t.down = false;
     pickRef.current(FAV_COLORS[t.idx]);
-    show(t.idx * STEP + Math.round((t.rot - t.idx * STEP) / 360) * 360); // доводим до ровного положения
+    show(t.idx * STEP + Math.round((t.rot - t.idx * STEP) / 360) * 360, true); // мягко доводим до ровного положения
     t.graceTimer = setTimeout(close, GRACE_MS);
   };
 
@@ -110,7 +117,7 @@ export function useFavWheel({ color, enabled, onTap, onPick }: {
     const rot = t.rot0 + ((pageX - t.xStart) * STEP) / PX_PER_STEP;
     const idx = idxOf(rot);
     if (idx !== t.idx) {
-      t.idx = idx;
+      setIdx(idx);
       Haptics.selectionAsync().catch(() => {});
     }
     show(rot);
@@ -185,7 +192,7 @@ export function useFavWheel({ color, enabled, onTap, onPick }: {
         if (d < bestD) { bestD = d; best = i; }
       });
       if (best >= 0) {
-        t.idx = best;
+        setIdx(best);
         Haptics.selectionAsync().catch(() => {});
       }
       pickRef.current(FAV_COLORS[t.idx]);
@@ -202,24 +209,7 @@ export function useFavWheel({ color, enabled, onTap, onPick }: {
     <View ref={layerRef} pointerEvents={wheel ? 'auto' : 'none'} style={styles.layer} collapsable={false} {...layerProps}>
       {wheel ? (
         <Animated.View pointerEvents="none" entering={FadeIn.duration(120)} exiting={FadeOut.duration(150)} style={StyleSheet.absoluteFill}>
-          {FAV_COLORS.map((c, i) => {
-            const a = ((90 + i * STEP - wheel.rot) * Math.PI) / 180; // 90° — низ колеса, там выбранный
-            const sel = i === idxOf(wheel.rot);
-            const d = sel ? DOT_SEL : DOT;
-            return (
-              <View
-                key={c}
-                style={[styles.dot, {
-                  left: wheel.cx + R * Math.cos(a) - d / 2,
-                  top: wheel.cy + R * Math.sin(a) - d / 2,
-                  width: d, height: d, borderRadius: d / 2,
-                  backgroundColor: c,
-                  borderWidth: sel ? 3 : 1,
-                  borderColor: sel ? WHITE : 'rgba(0,0,0,0.35)',
-                }]}
-              />
-            );
-          })}
+          {FAV_COLORS.map((c, i) => <Dot key={c} i={i} color={c} rot={rotSV} cx={wheel.cx} cy={wheel.cy} />)}
         </Animated.View>
       ) : null}
     </View>
@@ -229,16 +219,44 @@ export function useFavWheel({ color, enabled, onTap, onPick }: {
     heartProps,
     layer,
     /** Цвет, который сейчас внизу колеса (пока оно открыто). */
-    preview: wheel ? FAV_COLORS[idxOf(wheel.rot)] : null,
+    preview: wheel ? FAV_COLORS[selIdx] : null,
     /** Палец сейчас на сердечке — панели аккордов не прятаться. */
     isTouching: () => t.down,
   };
 }
 
+/** Кружочек колеса. Двигается на «потоке анимаций»: чем ближе к низу, тем крупнее и ярче обводка. */
+function Dot({ i, color, rot, cx, cy }: { i: number; color: string; rot: SharedValue<number>; cx: number; cy: number }) {
+  const pos = useAnimatedStyle(() => {
+    const deg = 90 + i * STEP - rot.value;
+    const a = (deg * Math.PI) / 180;
+    const off = ((((i * STEP - rot.value) % 360) + 540) % 360) - 180; // насколько далеко от низа, в градусах
+    const near = Math.max(0, 1 - Math.abs(off) / STEP);                 // 1 — внизу, 0 — соседние и дальше
+    return {
+      transform: [
+        { translateX: cx + R * Math.cos(a) - DOT / 2 },
+        { translateY: cy + R * Math.sin(a) - DOT / 2 },
+        { scale: 1 + (DOT_SEL / DOT - 1) * near },
+      ],
+    };
+  });
+  const ring = useAnimatedStyle(() => {
+    const off = ((((i * STEP - rot.value) % 360) + 540) % 360) - 180;
+    return { opacity: Math.max(0, 1 - Math.abs(off) / STEP) };
+  });
+  return (
+    <Animated.View style={[styles.dot, { backgroundColor: color }, pos]}>
+      <Animated.View style={[styles.ring, ring]} />
+    </Animated.View>
+  );
+}
+
 const styles = StyleSheet.create({
   layer: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, zIndex: 50, elevation: 50 },
   dot: {
-    position: 'absolute',
+    position: 'absolute', left: 0, top: 0, width: DOT, height: DOT, borderRadius: DOT / 2,
+    borderWidth: 1, borderColor: 'rgba(0,0,0,0.35)',
     shadowColor: '#000', shadowOpacity: 0.5, shadowRadius: 4, shadowOffset: { width: 0, height: 1 },
   },
+  ring: { position: 'absolute', left: -1, top: -1, right: -1, bottom: -1, borderRadius: DOT / 2, borderWidth: 2.2, borderColor: WHITE },
 });
