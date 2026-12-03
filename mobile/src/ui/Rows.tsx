@@ -73,9 +73,15 @@ export function SongRow({ song, pl, fav, favColor, onPress, onLongPress, onDelet
   return (
     <PressRow kind="song" onPress={onPress} onLongPress={onLongPress} handle={handle}>
       <SongCover song={song} pl={pl} />
-      <View style={styles.info}>
-        <Text style={styles.songName} numberOfLines={1}>{fav ? <Text style={{ color: favColor || C.text }}>♥ </Text> : null}{song.title}</Text>
-        {song.artist ? <Text style={[styles.sub, { marginTop: 2 }]}>{song.artist}</Text> : null}
+      {/* Место под сердечко есть у всех песен — при отметке название и исполнитель не сдвигаются */}
+      <View style={styles.songInfo}>
+        <View style={styles.heartCol}>
+          {fav ? <Text style={[styles.songName, { color: favColor || C.text }]}>♥</Text> : null}
+        </View>
+        <View style={styles.info}>
+          <Text style={styles.songName} numberOfLines={1}>{song.title}</Text>
+          {song.artist ? <Text style={[styles.sub, { marginTop: 2 }]}>{song.artist}</Text> : null}
+        </View>
       </View>
       <DelBtn onPress={onDelete} />
     </PressRow>
@@ -100,6 +106,8 @@ const styles = StyleSheet.create({
   handleBox: { paddingRight: 20 },
   pressed: { backgroundColor: 'rgba(255,255,255,0.06)' },
   info: { flex: 1, minWidth: 0 },
+  songInfo: { flex: 1, minWidth: 0, flexDirection: 'row' },
+  heartCol: { width: 20 },
   plName: { color: C.text, fontSize: 16, fontWeight: '600' },
   songName: { color: C.text, fontSize: 16, fontWeight: '500' },
   sub: { color: C.text3, fontSize: 13, marginTop: 3, lineHeight: 17.5 },
