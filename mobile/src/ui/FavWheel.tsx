@@ -39,11 +39,12 @@ type Wheel = { cx: number; cy: number };
 
 const GRACE_MS = 500;     // столько колесо ждёт после отпускания пальца
 
-export function useFavWheel({ color, enabled, onTap, onPick }: {
+export function useFavWheel({ color, enabled, onTap, onPick, onDone }: {
   color?: string;                 // текущий цвет сердечка ('' / undefined — белый)
   enabled: boolean;
   onTap: () => void;
   onPick: (color: string) => void;
+  onDone?: () => void;            // колесо исчезло — цвет выбран окончательно
 }) {
   const lock = usePagerLock();
   const heartRef = useRef<React.ComponentRef<typeof View>>(null);
@@ -53,6 +54,8 @@ export function useFavWheel({ color, enabled, onTap, onPick }: {
   const rotSV = useSharedValue(0);              // поворот колеса крутится без перерисовки экрана
   const pickRef = useRef(onPick);
   pickRef.current = onPick;
+  const doneRef = useRef(onDone);
+  doneRef.current = onDone;
   const t = useRef({
     holdTimer: null as ReturnType<typeof setTimeout> | null,
     graceTimer: null as ReturnType<typeof setTimeout> | null,
@@ -110,7 +113,7 @@ export function useFavWheel({ color, enabled, onTap, onPick }: {
     t.down = false;
     pickRef.current(FAV_COLORS[t.idx]);
     show(t.idx * STEP + Math.round((t.rot - t.idx * STEP) / 360) * 360, true); // мягко доводим до ровного положения
-    t.graceTimer = setTimeout(close, GRACE_MS);
+    t.graceTimer = setTimeout(() => { close(); doneRef.current?.(); }, GRACE_MS);
   };
 
   const rotate = (pageX: number) => {

@@ -10,7 +10,7 @@ import { useKeepAwake } from 'expo-keep-awake';
 import { Ionicons } from '@expo/vector-icons';
 
 import type { Song } from '../types';
-import { setFavColor, setPrefs, toggleFav, updateSong, useAppState } from '../store/store';
+import { getState, setFavColor, setPrefs, toggleFav, updateSong, useAppState } from '../store/store';
 import { goBack, useNav } from '../nav/nav';
 import { SwipeScrollView, setSwipeEditing, usePagerLock } from '../nav/swipe';
 import { autoFormatLyrics, parseLyrics } from '../utils/lyrics';
@@ -268,16 +268,22 @@ export function SongScreen() {
     if (!song || isPreview) return;
     toast(toggleFav(song.id) ? 'Добавлено в избранное ♥' : 'Удалено из избранного', 'center');
   };
-  // Удержание сердечка — колесо цветов
+  // Удержание сердечка — колесо цветов. «Добавлено в избранное» — когда колесо исчезло
+  // (цвет выбран окончательно), а не на каждом отпускании пальца.
+  const favAddedByWheel = useRef(false);
   const favWheel = useFavWheel({
     color: song ? app.favColors[song.id] : undefined,
     enabled: !!song && !isPreview,
     onTap: onFav,
     onPick: (c) => {
       if (!song || isPreview) return;
-      const was = app.favs.includes(song.id);
+      if (!getState().favs.includes(song.id)) favAddedByWheel.current = true;
       setFavColor(song.id, c);
-      if (!was) toast('Добавлено в избранное ♥', 'center');
+    },
+    onDone: () => {
+      if (!favAddedByWheel.current) return;
+      favAddedByWheel.current = false;
+      toast('Добавлено в избранное ♥', 'center');
     },
   });
   const heartColor = favWheel.preview || (song && app.favColors[song.id]) || C.text;
