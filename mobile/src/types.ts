@@ -36,6 +36,7 @@ export type AppState = {
   playlists: Playlist[];
   songs: Song[];
   favs: string[];       // id песен в «Избранном», по порядку
+  favColors: Record<string, string>; // цвет сердечка песни (нет записи — белое)
   history: string[];    // история поиска
   prefs: Prefs;
 };

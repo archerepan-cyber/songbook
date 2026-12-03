@@ -10,13 +10,14 @@ import { useKeepAwake } from 'expo-keep-awake';
 import { Ionicons } from '@expo/vector-icons';
 
 import type { Song } from '../types';
-import { setPrefs, toggleFav, updateSong, useAppState } from '../store/store';
+import { setFavColor, setPrefs, toggleFav, updateSong, useAppState } from '../store/store';
 import { goBack, useNav } from '../nav/nav';
 import { SwipeScrollView, setSwipeEditing, usePagerLock } from '../nav/swipe';
 import { autoFormatLyrics, parseLyrics } from '../utils/lyrics';
 import { clamp } from '../utils/misc';
 import { C, TAB_H, useTheme } from '../ui/theme';
 import { toast } from '../ui/Toast';
+import { useFavWheel } from '../ui/FavWheel';
 
 const ZOOM_MIN = 1, ZOOM_MAX = 3;
 const PAD = 18; // отступ текста сверху
@@ -266,6 +267,19 @@ export function SongScreen() {
     if (!song || isPreview) return;
     toast(toggleFav(song.id) ? 'Добавлено в избранное ♥' : 'Убрано из избранного');
   };
+  // Удержание сердечка — колесо цветов
+  const favWheel = useFavWheel({
+    color: song ? app.favColors[song.id] : undefined,
+    enabled: !!song && !isPreview,
+    onTap: onFav,
+    onPick: (c) => {
+      if (!song || isPreview) return;
+      const was = app.favs.includes(song.id);
+      setFavColor(song.id, c);
+      if (!was) toast('Добавлено в избранное ♥');
+    },
+  });
+  const heartColor = favWheel.preview || (song && app.favColors[song.id]) || C.text;
 
   const lines = useMemo(() => parseLyrics(song?.lyrics || ''), [song?.lyrics]);
   const firstLyric = lines.findIndex((l) => l.kind === 'lyric');
@@ -285,7 +299,7 @@ export function SongScreen() {
         <View
           style={[styles.bar, { backgroundColor: theme.hasImage ? 'rgba(0,0,0,0.35)' : theme.bg2 }]}
           onLayout={(e) => setBarH(e.nativeEvent.layout.height)}
-          onTouchStart={(e) => { barY0.current = e.nativeEvent.pageY; }}
+          onTouchStart={(e) => { barY0.current = favWheel.isTouching() ? -Infinity : e.nativeEvent.pageY; }}
           onTouchEnd={(e) => { if (barY0.current - e.nativeEvent.pageY > 8) setBarHidden(true); }}
         >
           <Pressable style={styles.barTap} onPress={() => setBarHidden(true)}>
@@ -296,7 +310,9 @@ export function SongScreen() {
           ) : null}
           <Pressable style={styles.barFill} onPress={() => setBarHidden(true)} />
           {!isPreview && zoom < 1.5 ? (
-            <Pressable hitSlop={10} onPress={onFav}><Text style={styles.fav}>{isFav ? '♥' : '♡'}</Text></Pressable>
+            <View {...favWheel.heartProps} style={styles.favBox}>
+              <Text style={[styles.fav, { color: heartColor }]}>{isFav || favWheel.preview ? '♥' : '♡'}</Text>
+            </View>
           ) : null}
         </View>
       </Animated.View>
@@ -401,6 +417,7 @@ export function SongScreen() {
           <Text style={styles.tabLbl}>Скорость</Text>
         </View>
       </View>
+      {favWheel.layer}
     </KeyboardAvoidingView>
   );
 }
@@ -419,6 +436,7 @@ const styles = StyleSheet.create({
   cbEdit: { paddingHorizontal: 10, paddingVertical: 2 },
   cbEditTxt: { color: C.text3, fontSize: 20 },
   fav: { color: C.text, fontSize: 22 },
+  favBox: { margin: -10, padding: 10 },
 
   editRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 18, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.sep },
   chordsInput: { flex: 1, borderRadius: 10, paddingHorizontal: 13, paddingVertical: 9, fontSize: 16, color: C.text },

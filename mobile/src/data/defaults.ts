@@ -41,6 +41,7 @@ C                F
     },
   ],
   favs: [],
+  favColors: {},
   history: [],
   prefs: { bg: { type: 'none' }, overlay: 50, zoom: 1, speed: 3 },
 };

@@ -40,6 +40,7 @@ function SongList({ songs, reorderKey }: { songs: Song[]; reorderKey: string | n
       song={song}
       pl={songPlaylist(s, song)}
       fav={s.favs.includes(song.id)}
+      favColor={s.favColors[song.id]}
       onPress={() => openSong(song.id)}
       onLongPress={() => openSheet({ kind: 'songActions', songId: song.id })}
       onDelete={() => (reorderKey === FAV_ID ? confirmUnfav(song.id) : confirmDeleteSong(song.id))}

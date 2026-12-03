@@ -30,8 +30,14 @@ let saveTimer: ReturnType<typeof setTimeout> | null = null;
 /** «Избранное» есть ровно тогда, когда есть хоть одно сердечко. */
 function favRule(st: AppState): AppState {
   const hasPl = st.playlists.some((p) => p.id === FAV_ID);
-  if (!st.favs.length && hasPl) return { ...st, playlists: st.playlists.filter((p) => p.id !== FAV_ID) };
-  if (st.favs.length && !hasPl) return { ...st, favs: [] };
+  if (!st.favs.length && hasPl) st = { ...st, playlists: st.playlists.filter((p) => p.id !== FAV_ID) };
+  else if (st.favs.length && !hasPl) st = { ...st, favs: [] };
+  // Цвет сердечка живёт, только пока песня в избранном
+  const colors = st.favColors || {};
+  const keys = Object.keys(colors);
+  if (!st.favColors || keys.some((k) => !st.favs.includes(k))) {
+    st = { ...st, favColors: Object.fromEntries(keys.filter((k) => st.favs.includes(k)).map((k) => [k, colors[k]])) };
+  }
   return st;
 }
 
@@ -109,6 +115,15 @@ export function toggleFav(songId: string): boolean {
     : [{ id: FAV_ID, name: FAV_NAME, desc: 'Любимые песни', emoji: '❤️', color: '#e8375a', img: '' }, ...state.playlists];
   set({ playlists, favs: [songId, ...state.favs] });
   return true;
+}
+
+/** Сердечко выбранного цвета (белый — обычное). Песня попадает в избранное, если её там не было. */
+export function setFavColor(songId: string, color: string) {
+  if (!state.favs.includes(songId)) toggleFav(songId);
+  const favColors = { ...state.favColors };
+  if (!color || color.toUpperCase() === '#FFFFFF') delete favColors[songId];
+  else favColors[songId] = color;
+  set({ favColors });
 }
 
 // ── Плейлисты ──
@@ -203,7 +218,9 @@ export function importFromWeb(json: string): { songs: number; playlists: number 
     if (bg.type === 'image') prefs = { ...prefs, bg: { type: 'image', uri: bg.value }, overlay };
     else if (bg.type === 'color') prefs = { ...prefs, bg: { type: 'color', value: bg.value }, overlay };
   }
-  set({ songs, playlists, favs: favList, prefs });
+  const webColors = data.favColors && typeof data.favColors === 'object' ? data.favColors : {};
+  const favColors = Object.fromEntries(Object.entries(webColors).map(([k, v]) => [String(k), String(v)]));
+  set({ songs, playlists, favs: favList, favColors, prefs });
   return { songs: songs.length, playlists: playlists.length };
 }
 
@@ -215,5 +232,6 @@ export function exportData(): string {
     playlists: state.playlists,
     songs: state.songs.map(({ playlistId, ...s }) => ({ ...s, playlist: plName.get(playlistId) || '' })),
     favs: state.favs,
+    favColors: state.favColors,
   });
 }

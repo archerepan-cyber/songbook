@@ -67,14 +67,14 @@ export function PlaylistRow({ pl, count, onPress, onLongPress, onCopy, onDelete,
   );
 }
 
-export function SongRow({ song, pl, fav, onPress, onLongPress, onDelete, handle }: {
-  song: Song; pl?: Playlist; fav: boolean; onPress: () => void; onLongPress: () => void; onDelete: () => void; handle?: ReactNode;
+export function SongRow({ song, pl, fav, favColor, onPress, onLongPress, onDelete, handle }: {
+  song: Song; pl?: Playlist; fav: boolean; favColor?: string; onPress: () => void; onLongPress: () => void; onDelete: () => void; handle?: ReactNode;
 }) {
   return (
     <PressRow kind="song" onPress={onPress} onLongPress={onLongPress} handle={handle}>
       <SongCover song={song} pl={pl} />
       <View style={styles.info}>
-        <Text style={styles.songName} numberOfLines={1}>{song.title}{fav ? ' ♥' : ''}</Text>
+        <Text style={styles.songName} numberOfLines={1}>{song.title}{fav ? <Text style={{ color: favColor || C.text }}> ♥</Text> : null}</Text>
         {song.artist ? <Text style={[styles.sub, { marginTop: 2 }]}>{song.artist}</Text> : null}
       </View>
       <DelBtn onPress={onDelete} />
