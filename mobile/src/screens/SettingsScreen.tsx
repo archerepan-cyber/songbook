@@ -18,7 +18,7 @@ import { pickedImageUri } from '../utils/pickedImage';
 const PRESETS: [string, string][] = [
   ['#121212', 'Чёрный'], ['#B8A04B', 'Бежевый'], ['#BA7272', 'Розовый'], ['#3d2a1a', 'Cacao'],
   ['#5a2e08', 'Pumpkin'], ['#2d3520', 'Moss'], ['#3d1010', 'Rosehip'], ['#182028', 'Lagoon'],
-  ['#6b5535', 'Beige'], ['#5a5830', 'Olive'], ['#7a4540', 'Rose'],
+  ['#6b5535', 'Beige'], ['#5a5830', 'Olive'], ['#7a4540', 'Rose'], ['#ffffff', 'Белый'],
 ];
 
 export function SettingsScreen() {
