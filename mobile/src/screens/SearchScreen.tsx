@@ -81,7 +81,7 @@ export function SearchScreen() {
         </View>
       </Header>
 
-      <SwipeScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: insets.bottom + TAB_H + 16 }} keyboardShouldPersistTaps="handled">
+      <SwipeScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.sep, paddingBottom: insets.bottom + TAB_H + 16 }} keyboardShouldPersistTaps="handled">
         {showHistory ? (
           <View style={{ marginBottom: 12 }}>
             <View style={styles.histHead}>

@@ -75,7 +75,7 @@ export function PlaylistsScreen() {
       <Header title="Плейлисты" right={<AddButton onPress={() => openSheet({ kind: 'addChoice' })} />}>
         <SearchBar value={q} onChangeText={setQ} />
       </Header>
-      <ReorderScrollView bottomInset={tabInset} contentContainerStyle={{ paddingTop: 8, paddingBottom: pad }} keyboardShouldPersistTaps="handled">
+      <ReorderScrollView bottomInset={tabInset} contentContainerStyle={{ paddingBottom: pad }} keyboardShouldPersistTaps="handled">
         {list.length ? (
           <ReorderList
             items={list}

@@ -260,7 +260,7 @@ export function Buttons({ onCancel, onSave, saveLabel = 'Сохранить', di
 
 export const styles = StyleSheet.create({
   ph: { paddingHorizontal: 20, paddingBottom: 10 },
-  phRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
+  phRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 44, marginBottom: 12 },
   phTitle: { flex: 1, color: C.text, fontSize: 32, fontWeight: '700', letterSpacing: -0.5, marginRight: 10 },
   addBtn: { backgroundColor: C.accent, borderRadius: 20, paddingVertical: 8, paddingHorizontal: 16 },
   addTxt: { color: '#fff', fontSize: 15, fontWeight: '600' },
