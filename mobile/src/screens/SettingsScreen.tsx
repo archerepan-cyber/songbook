@@ -1,4 +1,4 @@
-// «Настройки»: фон приложения, цвета с фото и перенос данных с сайта
+// «Настройки»: фон приложения и цвета с фото
 
 import { useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -6,15 +6,14 @@ import { NoSwipe, SwipeScrollView } from '../nav/swipe';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Slider from '@react-native-community/slider';
 import * as ImagePicker from 'expo-image-picker';
-import * as Clipboard from 'expo-clipboard';
 
-import { exportData, importFromWeb, setPrefs, useAppState } from '../store/store';
+import { setPrefs, useAppState } from '../store/store';
 import { Header, SectionLabel } from '../ui/common';
 import { C, TAB_H, currentScheme, overlayLabel, themed, useTheme } from '../ui/theme';
 import { ROLES, colorsFromPhoto, schemeFromColors } from '../ui/scheme';
 import { openSheet } from '../sheets/sheets';
 import { toast } from '../ui/Toast';
-import { hslToHex, pluralSongs } from '../utils/misc';
+import { hslToHex } from '../utils/misc';
 import { pickedImageUri } from '../utils/pickedImage';
 
 const PRESETS: [string, string][] = [
@@ -35,32 +34,6 @@ export function SettingsScreen() {
     if (res.canceled || !res.assets?.[0]) return;
     const uri = await pickedImageUri(res.assets[0]);
     if (uri) setPrefs({ bg: { type: 'image', uri } });
-  };
-
-  const importWeb = async () => {
-    const text = await Clipboard.getStringAsync();
-    if (!text.trim().startsWith('{')) {
-      Alert.alert('В буфере обмена нет данных', 'Откройте сайт в Safari → «Настройки» → «Перенести в приложение», затем вернитесь сюда.');
-      return;
-    }
-    Alert.alert('Заменить песни в приложении?', 'Песни и плейлисты из приложения заменятся данными с сайта.', [
-      { text: 'Отмена', style: 'cancel' },
-      {
-        text: 'Перенести', onPress: () => {
-          try {
-            const r = importFromWeb(text);
-            toast(`Перенесено: ${pluralSongs(r.songs)}`);
-          } catch (e) {
-            Alert.alert('Не получилось', e instanceof Error ? e.message : 'Данные не распознаны');
-          }
-        },
-      },
-    ]);
-  };
-
-  const backup = async () => {
-    await Clipboard.setStringAsync(exportData());
-    toast('Резервная копия скопирована ✓');
   };
 
   const custom = hslToHex(hue, 35, 22);
@@ -163,17 +136,6 @@ export function SettingsScreen() {
           </Pressable>
         ) : null}
 
-        <SectionLabel style={[styles.label, { marginTop: 28 }]}>Данные</SectionLabel>
-        <Pressable style={[styles.btn, { backgroundColor: theme.bg3 }]} onPress={importWeb}>
-          <Text style={[styles.btnTxt, { color: C.accent }]}>⬇︎ Перенести песни с сайта</Text>
-        </Pressable>
-        <Text style={[styles.small, { marginBottom: 12 }]}>
-          На сайте в «Настройках» нажмите «Перенести в приложение», потом эту кнопку.
-        </Text>
-        <Pressable style={[styles.btn, { backgroundColor: theme.bg3 }]} onPress={backup}>
-          <Text style={[styles.btnTxt, { color: C.text2 }]}>📋 Скопировать резервную копию</Text>
-        </Pressable>
-        <Text style={styles.small}>{pluralSongs(app.songs.length)} · плейлистов: {app.playlists.length}</Text>
       </SwipeScrollView>
     </View>
   );
