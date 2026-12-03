@@ -10,7 +10,7 @@ import * as Clipboard from 'expo-clipboard';
 
 import { exportData, importFromWeb, setPrefs, useAppState } from '../store/store';
 import { Header, SectionLabel } from '../ui/common';
-import { C, TAB_H, overlayLabel, useTheme } from '../ui/theme';
+import { C, TAB_H, overlayLabel, useTheme, themed } from '../ui/theme';
 import { toast } from '../ui/Toast';
 import { hslToHex, pluralSongs } from '../utils/misc';
 import { pickedImageUri } from '../utils/pickedImage';
@@ -113,11 +113,18 @@ export function SettingsScreen() {
               ))}
             </View>
             <View style={styles.palettes}>
-              {PALETTES.map((pal, i) => (
-                <View key={i} style={styles.palette}>
-                  {pal.map((c, j) => <View key={j} style={[styles.preset, { backgroundColor: c }]} />)}
-                </View>
-              ))}
+              {PALETTES.map((pal, i) => {
+                const on = bg.type === 'palette' && bg.colors.join() === pal.join();
+                return (
+                  <Pressable
+                    key={i}
+                    onPress={() => setPrefs({ bg: { type: 'palette', colors: pal } })}
+                    style={({ pressed }) => [styles.palette, on && styles.presetActive, pressed && { opacity: 0.7 }]}
+                  >
+                    {pal.map((c, j) => <View key={j} style={[styles.preset, { backgroundColor: c }]} />)}
+                  </Pressable>
+                );
+              })}
             </View>
           </ScrollView>
         </NoSwipe>
@@ -168,7 +175,7 @@ export function SettingsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   root: { flex: 1 },
   label: { marginBottom: 12 },
   strip: { marginHorizontal: -20, marginBottom: 16 },
@@ -185,4 +192,4 @@ const styles = StyleSheet.create({
   btn: { borderRadius: 14, paddingHorizontal: 16, paddingVertical: 14, marginBottom: 10 },
   btnTxt: { fontSize: 15 },
   small: { color: C.text3, fontSize: 13, marginTop: 4 },
-});
+}));

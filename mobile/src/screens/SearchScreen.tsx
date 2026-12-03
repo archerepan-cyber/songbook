@@ -13,7 +13,7 @@ import { openPreview } from '../nav/nav';
 import { openSheet } from '../sheets/sheets';
 import { findCover, findLyrics } from '../services/api';
 import { Header, PlaylistCover, SearchBar } from '../ui/common';
-import { C, TAB_H, useTheme } from '../ui/theme';
+import { C, TAB_H, useTheme, themed } from '../ui/theme';
 import { toast } from '../ui/Toast';
 
 type Status = { kind: 'idle' } | { kind: 'loading'; q: string } | { kind: 'notFound' } | { kind: 'error'; msg: string } | { kind: 'added'; title: string };
@@ -146,7 +146,7 @@ export function SearchScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   root: { flex: 1 },
   bar: { flexDirection: 'row', gap: 8, alignItems: 'center' },
   go: { backgroundColor: C.accent, borderRadius: 12, width: 44, height: 40, alignItems: 'center', justifyContent: 'center' },
@@ -176,4 +176,4 @@ const styles = StyleSheet.create({
   cancelBtn: { marginTop: 4, padding: 14, borderRadius: 12, alignItems: 'center' },
   cancelTxt: { color: C.text2, fontSize: 15, fontWeight: '600' },
   noPl: { color: C.text3, fontSize: 13, textDecorationLine: 'underline', paddingVertical: 8 },
-});
+}));

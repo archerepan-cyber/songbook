@@ -15,7 +15,8 @@ import { goBack, useNav } from '../nav/nav';
 import { SwipeScrollView, setSwipeEditing, usePagerLock } from '../nav/swipe';
 import { autoFormatLyrics, parseLyrics } from '../utils/lyrics';
 import { clamp } from '../utils/misc';
-import { C, TAB_H, useTheme } from '../ui/theme';
+import { C, TAB_H, useTheme, themed } from '../ui/theme';
+import { alpha } from '../ui/palette';
 import { toast } from '../ui/Toast';
 import { useFavWheel } from '../ui/FavWheel';
 
@@ -399,13 +400,13 @@ export function SongScreen() {
       </View>
 
       {/* Нижняя панель внутри песни */}
-      <View style={[styles.tabbar, { paddingBottom: insets.bottom, backgroundColor: theme.hasImage ? 'rgba(0,0,0,0.5)' : 'rgba(12,12,12,0.97)' }]}>
+      <View style={[styles.tabbar, { paddingBottom: insets.bottom, backgroundColor: theme.hasImage ? 'rgba(0,0,0,0.5)' : C.tabbar }]}>
         <Pressable style={styles.tab} onPress={() => { setRun(false); goBack(); }}>
-          <Ionicons name="grid-outline" size={22} color="rgba(255,255,255,0.4)" />
+          <Ionicons name="grid-outline" size={22} color={C.tabOff} />
           <Text style={styles.tabLbl}>{isPreview ? 'Поиск' : 'Плейлист'}</Text>
         </Pressable>
         <Pressable style={styles.tab} onPress={() => setRun(!running)}>
-          <Ionicons name={running ? 'stop' : 'play'} size={22} color={running ? C.playing : 'rgba(255,255,255,0.4)'} />
+          <Ionicons name={running ? 'stop' : 'play'} size={22} color={running ? C.playing : C.tabOff} />
           <Text style={[styles.tabLbl, running && { color: C.playing }]}>{running ? 'Стоп' : 'Суфлёр'}</Text>
         </Pressable>
         <View style={styles.tab}>
@@ -425,7 +426,7 @@ export function SongScreen() {
 /** Для «Редактировать» из меню песни: открыть песню сразу в режиме правки. */
 export const pendingEdit = { songId: '' as string };
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   root: { flex: 1 },
   flex: { flex: 1 },
   barWrap: { overflow: 'hidden', justifyContent: 'flex-end' },
@@ -441,7 +442,7 @@ const styles = StyleSheet.create({
   editRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 18, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.sep },
   chordsInput: { flex: 1, borderRadius: 10, paddingHorizontal: 13, paddingVertical: 9, fontSize: 16, color: C.text },
   okBtn: { backgroundColor: C.accent, borderRadius: 10, paddingHorizontal: 16, paddingVertical: 10 },
-  okTxt: { color: '#fff', fontWeight: '700', fontSize: 14 },
+  okTxt: { color: C.onAccent, fontWeight: '700', fontSize: 14 },
 
   metaPanel: { maxHeight: '70%', paddingHorizontal: 16, paddingTop: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.sep },
   mepLbl: { color: C.text3, fontSize: 11, fontWeight: '600', letterSpacing: 0.5, textTransform: 'uppercase', marginBottom: 6 },
@@ -451,7 +452,7 @@ const styles = StyleSheet.create({
   mepCancel: { flex: 1, padding: 13, borderRadius: 12, alignItems: 'center' },
   mepCancelTxt: { color: C.text2, fontSize: 15, fontWeight: '600' },
   mepSave: { flex: 2, padding: 13, borderRadius: 12, alignItems: 'center', backgroundColor: C.accent },
-  mepSaveTxt: { color: '#fff', fontSize: 15, fontWeight: '700' },
+  mepSaveTxt: { color: C.onAccent, fontSize: 15, fontWeight: '700' },
 
   lyrics: { transformOrigin: 'top left' },
   section: { color: C.section, fontWeight: '700', letterSpacing: 1.8, textTransform: 'uppercase' },
@@ -462,13 +463,13 @@ const styles = StyleSheet.create({
 
   showZone: { position: 'absolute', top: 0, left: 0, right: 0, height: 44 },
   zoomBadgeWrap: { position: 'absolute', top: 10, right: 14 },
-  zoomBadge: { backgroundColor: 'rgba(10,132,255,0.22)', borderRadius: 20, paddingHorizontal: 14, paddingVertical: 6 },
+  zoomBadge: { backgroundColor: alpha(C.accent, 0.22), borderRadius: 20, paddingHorizontal: 14, paddingVertical: 6 },
   zoomBadgeTxt: { color: C.accent, fontSize: 12, fontWeight: '600' },
 
   tabbar: { flexDirection: 'row', minHeight: TAB_H },
   tab: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingTop: 8, paddingBottom: 5, gap: 3 },
-  tabLbl: { color: 'rgba(255,255,255,0.4)', fontSize: 10, fontWeight: '500' },
+  tabLbl: { color: C.tabOff, fontSize: 10, fontWeight: '500' },
   spdRow: { flexDirection: 'row', alignItems: 'center' },
-  spdBtn: { color: 'rgba(255,255,255,0.7)', fontSize: 24, fontWeight: '300', paddingHorizontal: 8, lineHeight: 26 },
-  spdNum: { color: '#fff', fontSize: 16, fontWeight: '600', minWidth: 22, textAlign: 'center' },
-});
+  spdBtn: { color: C.text2, fontSize: 24, fontWeight: '300', paddingHorizontal: 8, lineHeight: 26 },
+  spdNum: { color: C.text, fontSize: 16, fontWeight: '600', minWidth: 22, textAlign: 'center' },
+}));

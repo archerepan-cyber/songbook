@@ -13,7 +13,7 @@ import { findLyrics } from '../services/api';
 import { autoFormatLyrics } from '../utils/lyrics';
 import { pickedImageUri } from '../utils/pickedImage';
 import { Buttons, Field, Input, PlaylistCover, Sheet } from '../ui/common';
-import { C, useTheme } from '../ui/theme';
+import { C, useTheme, themed } from '../ui/theme';
 import { toast } from '../ui/Toast';
 import { closeSheet, switchSheet, useSheet } from './sheets';
 import { pendingEdit } from '../screens/SongScreen';
@@ -105,7 +105,7 @@ function SongFormSheet({ visible, playlistId }: { visible: boolean; playlistId?:
 function Chip({ active, label, onPress, bg }: { active: boolean; label: string; onPress: () => void; bg: string }) {
   return (
     <Pressable onPress={onPress} style={[styles.chip, { backgroundColor: active ? C.accent : bg }]}>
-      <Text style={[styles.chipTxt, active && { color: '#fff' }]} numberOfLines={1}>{label}</Text>
+      <Text style={[styles.chipTxt, active && { color: C.onAccent }]} numberOfLines={1}>{label}</Text>
     </Pressable>
   );
 }
@@ -297,7 +297,7 @@ function BatchSheet({ visible }: { visible: boolean }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   pressed: { backgroundColor: 'rgba(255,255,255,0.06)' },
   choiceTitle: { color: C.text3, fontSize: 13, textAlign: 'center', paddingBottom: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.sep },
   choice: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 20, paddingVertical: 16, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.sep },
@@ -326,4 +326,4 @@ const styles = StyleSheet.create({
   progress: { height: 6, borderRadius: 4, marginHorizontal: 20, overflow: 'hidden' },
   progressBar: { height: '100%', backgroundColor: C.accent, borderRadius: 4 },
   result: { color: C.text2, fontSize: 13, paddingHorizontal: 20, paddingBottom: 8, lineHeight: 20 },
-});
+}));

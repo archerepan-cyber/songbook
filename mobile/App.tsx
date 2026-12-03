@@ -10,7 +10,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { loadState, useAppState, useLoaded } from './src/store/store';
 import { PagerLockCtx, markSwipe, useSwipeEditing } from './src/nav/swipe';
 import { TABS, canGoBack, getNav, goBack, openTab, tabOf, useNav, type Tab } from './src/nav/nav';
-import { C, TAB_H, ThemeContext, themeFromPrefs, useTheme } from './src/ui/theme';
+import { C, TAB_H, ThemeContext, applyTheme, useTheme } from './src/ui/theme';
 import { ToastHost } from './src/ui/Toast';
 import { PlaylistsScreen, RepertoireScreen, SongsScreen } from './src/screens/ListScreens';
 import { SongScreen } from './src/screens/SongScreen';
@@ -43,7 +43,7 @@ export default function App() {
 function Root() {
   const loaded = useLoaded();
   const app = useAppState();
-  const theme = useMemo(() => themeFromPrefs(app.prefs), [app.prefs]);
+  const theme = useMemo(() => applyTheme(app.prefs), [app.prefs]);
   if (!loaded) return <View style={{ flex: 1, backgroundColor: C.bg }} />;
 
   const bg = app.prefs.bg;
@@ -261,7 +261,7 @@ function TabBar({ active, hidden }: { active: Tab; hidden?: boolean }) {
   const theme = useTheme();
   if (hidden) return null;
   return (
-    <View style={[styles.tabbar, { paddingBottom: insets.bottom, backgroundColor: theme.hasImage ? 'rgba(0,0,0,0.5)' : 'rgba(12,12,12,0.97)' }]}>
+    <View style={[styles.tabbar, { paddingBottom: insets.bottom, backgroundColor: theme.hasImage ? 'rgba(0,0,0,0.5)' : C.tabbar }]}>
       {TAB_ITEMS.map(({ tab, icon, label }) => {
         const on = tab === active;
         return <TabItem key={tab} on={on} icon={icon} label={label} onPress={() => openTab(tab)} />;
@@ -275,7 +275,7 @@ function TabItem({ on, icon, label, onPress }: { on: boolean; icon: keyof typeof
   const v = useRef(new Animated.Value(on ? 1 : 0)).current;
   useEffect(() => { Animated.timing(v, { toValue: on ? 1 : 0, duration: 200, useNativeDriver: true }).start(); }, [on, v]);
   const scale = v.interpolate({ inputRange: [0, 1], outputRange: [1, 1.08] });
-  const color = on ? '#fff' : 'rgba(255,255,255,0.4)';
+  const color = on ? C.text : C.tabOff;
   return (
     <Pressable style={styles.tab} onPress={onPress}>
       <Animated.View style={{ transform: [{ scale }] }}>
