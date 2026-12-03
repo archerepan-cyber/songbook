@@ -92,7 +92,7 @@ function SongFormSheet({ visible, playlistId }: { visible: boolean; playlistId?:
         <Field label="Плейлист">
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
             <Chip active={!plId} label="Без плейлиста" onPress={() => setPlId('')} bg={t.bg3} />
-            {app.playlists.map((p) => <Chip key={p.id} active={plId === p.id} label={`${p.emoji} ${p.name}`} onPress={() => setPlId(p.id)} bg={t.bg3} />)}
+            {app.playlists.map((p) => <Chip key={p.id} active={plId === p.id} label={p.name} onPress={() => setPlId(p.id)} bg={t.bg3} />)}
           </ScrollView>
         </Field>
       ) : null}
@@ -273,7 +273,7 @@ function BatchSheet({ visible }: { visible: boolean }) {
       <Field label="Добавить в плейлист">
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
           <Chip active={!plId} label="Без плейлиста" onPress={() => setPlId('')} bg={t.bg3} />
-          {app.playlists.map((p) => <Chip key={p.id} active={plId === p.id} label={`${p.emoji} ${p.name}`} onPress={() => setPlId(p.id)} bg={t.bg3} />)}
+          {app.playlists.map((p) => <Chip key={p.id} active={plId === p.id} label={p.name} onPress={() => setPlId(p.id)} bg={t.bg3} />)}
         </ScrollView>
       </Field>
       {phase !== 'idle' ? (
