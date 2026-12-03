@@ -23,8 +23,7 @@ export type Playlist = {
 export type Background =
   | { type: 'none' }
   | { type: 'color'; value: string }
-  | { type: 'image'; uri: string }
-  | { type: 'palette'; colors: string[] };   // 4 цвета палитры («Настройки» → «Палитры»)
+  | { type: 'image'; uri: string };
 
 export type Prefs = {
   bg: Background;

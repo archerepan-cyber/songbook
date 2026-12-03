@@ -12,7 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
 import type { Playlist, Song } from '../types';
-import { C, useTheme, themed } from './theme';
+import { C, useTheme } from './theme';
 
 // ── Шапка экрана: большой заголовок + кнопка справа ──
 export function Header({ title, right, children }: { title: string; right?: ReactNode; children?: ReactNode }) {
@@ -89,7 +89,7 @@ export function SongCover({ song, pl, size = 52 }: { song: Song; pl?: Playlist; 
   const uri = song.cover || pl?.img;
   if (uri) return <Image source={{ uri }} style={{ width: size, height: size, borderRadius: 10 }} />;
   return (
-    <View style={[styles.cover, { width: size, height: size, borderRadius: 10, backgroundColor: pl?.color || C.bg4 }]}>
+    <View style={[styles.cover, { width: size, height: size, borderRadius: 10, backgroundColor: pl?.color || '#3a3a3c' }]}>
       <Text style={{ fontSize: size * 0.45 }}>{song.instr === 'Piano' ? '🎹' : '🎸'}</Text>
     </View>
   );
@@ -258,12 +258,12 @@ export function Buttons({ onCancel, onSave, saveLabel = 'Сохранить', di
   );
 }
 
-export const styles = themed(() => StyleSheet.create({
+export const styles = StyleSheet.create({
   ph: { paddingHorizontal: 20, paddingBottom: 10 },
   phRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 44, marginBottom: 12 },
   phTitle: { flex: 1, color: C.text, fontSize: 32, fontWeight: '700', letterSpacing: -0.5, marginRight: 10 },
   addBtn: { backgroundColor: C.accent, borderRadius: 20, paddingVertical: 8, paddingHorizontal: 16 },
-  addTxt: { color: C.onAccent, fontSize: 15, fontWeight: '600' },
+  addTxt: { color: '#fff', fontSize: 15, fontWeight: '600' },
   iconBtn: { padding: 6 },
 
   sbar: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 12, paddingHorizontal: 13, height: 40 },
@@ -290,5 +290,5 @@ export const styles = themed(() => StyleSheet.create({
   btnC: { flex: 1, padding: 14, borderRadius: 14, alignItems: 'center' },
   btnCTxt: { color: C.text2, fontSize: 15, fontWeight: '600' },
   btnS: { flex: 2, padding: 14, borderRadius: 14, alignItems: 'center', backgroundColor: C.accent },
-  btnSTxt: { color: C.onAccent, fontSize: 15, fontWeight: '700' },
-}));
+  btnSTxt: { color: '#fff', fontSize: 15, fontWeight: '700' },
+});

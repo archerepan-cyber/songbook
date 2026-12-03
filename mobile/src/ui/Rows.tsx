@@ -7,7 +7,7 @@ import * as Haptics from 'expo-haptics';
 
 import type { Playlist, Song } from '../types';
 import { pluralSongs } from '../utils/misc';
-import { C, themed } from './theme';
+import { C } from './theme';
 import { guard, onSwipeStart } from '../nav/swipe';
 import { PlaylistCover, SongCover } from './common';
 
@@ -99,7 +99,7 @@ function DelBtn({ onPress }: { onPress: () => void }) {
 
 export const Separator = () => <View style={styles.sep} />;
 
-const styles = themed(() => StyleSheet.create({
+const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.sep },
   flex: { flex: 1 },
   inner: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingLeft: 20, paddingVertical: 10 },
@@ -117,4 +117,4 @@ const styles = themed(() => StyleSheet.create({
   delTxt: { fontSize: 20, lineHeight: 24 },
   arr: { color: C.text3, fontSize: 18, fontWeight: '300', paddingLeft: 4 },
   sep: { height: StyleSheet.hairlineWidth, backgroundColor: C.sep },
-}));
+});
