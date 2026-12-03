@@ -330,18 +330,18 @@ export function SongScreen() {
       ) : null}
 
       {metaEdit ? (
-        <ScrollView style={[styles.metaPanel, { backgroundColor: theme.hasImage ? 'rgba(0,0,0,0.5)' : theme.bg2 }]} contentContainerStyle={{ paddingBottom: insets.bottom + 8 }} keyboardShouldPersistTaps="handled">
+        <View style={[styles.metaPanel, { paddingBottom: insets.bottom + 8, backgroundColor: theme.hasImage ? 'rgba(0,0,0,0.5)' : theme.bg2 }]}>
           <Text style={styles.mepLbl}>Название</Text>
           <TextInput value={mTitle} onChangeText={setMTitle} style={[styles.mepInput, { backgroundColor: theme.bg3 }]} placeholder="Название песни" placeholderTextColor={C.text3} />
           <Text style={styles.mepLbl}>Исполнитель</Text>
           <TextInput value={mArtist} onChangeText={setMArtist} style={[styles.mepInput, { backgroundColor: theme.bg3 }]} placeholder="Исполнитель" placeholderTextColor={C.text3} />
           <Text style={styles.mepLbl}>Текст песни</Text>
-          <TextInput value={mLyrics} onChangeText={setMLyrics} multiline style={[styles.mepInput, styles.mepArea, { backgroundColor: theme.bg3 }]} placeholder="Вставьте текст..." placeholderTextColor={C.text3} />
+          <TextInput value={mLyrics} onChangeText={setMLyrics} multiline scrollEnabled style={[styles.mepInput, styles.mepArea, { backgroundColor: theme.bg3 }]} placeholder="Вставьте текст..." placeholderTextColor={C.text3} />
           <View style={styles.mepActions}>
             <Pressable style={[styles.mepCancel, { backgroundColor: theme.bg3 }]} onPress={closeMetaEdit}><Text style={styles.mepCancelTxt}>Отмена</Text></Pressable>
             <Pressable style={styles.mepSave} onPress={saveMetaEdit}><Text style={styles.mepSaveTxt}>Сохранить</Text></Pressable>
           </View>
-        </ScrollView>
+        </View>
       ) : null}
 
       {/* Текст песни */}
@@ -448,7 +448,7 @@ const styles = StyleSheet.create({
   metaPanel: { flex: 1, paddingHorizontal: 16, paddingTop: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.sep },
   mepLbl: { color: C.text3, fontSize: 11, fontWeight: '600', letterSpacing: 0.5, textTransform: 'uppercase', marginBottom: 6 },
   mepInput: { borderRadius: 12, paddingHorizontal: 14, paddingVertical: 13, fontSize: 16, color: C.text, marginBottom: 12 },
-  mepArea: { minHeight: 200, textAlignVertical: 'top', lineHeight: 26 },
+  mepArea: { flex: 1, minHeight: 80, textAlignVertical: 'top', lineHeight: 26 },
   mepActions: { flexDirection: 'row', gap: 10, marginBottom: 16 },
   mepCancel: { flex: 1, padding: 13, borderRadius: 12, alignItems: 'center' },
   mepCancelTxt: { color: C.text2, fontSize: 15, fontWeight: '600' },
