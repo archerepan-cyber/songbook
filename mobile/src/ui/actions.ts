@@ -32,7 +32,7 @@ export function confirmUnfav(id: string) {
   if (!song) return;
   Alert.alert('Убрать из избранного?', song.title, [
     { text: 'Отмена', style: 'cancel' },
-    { text: 'Убрать', style: 'destructive', onPress: () => { if (getState().favs.includes(id)) toggleFav(id); toast('Убрано из избранного'); } },
+    { text: 'Убрать', style: 'destructive', onPress: () => { if (getState().favs.includes(id)) toggleFav(id); toast('Удалено из избранного', 'center'); } },
   ]);
 }
 

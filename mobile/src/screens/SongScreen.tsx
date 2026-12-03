@@ -265,7 +265,7 @@ export function SongScreen() {
 
   const onFav = () => {
     if (!song || isPreview) return;
-    toast(toggleFav(song.id) ? 'Добавлено в избранное ♥' : 'Убрано из избранного');
+    toast(toggleFav(song.id) ? 'Добавлено в избранное ♥' : 'Удалено из избранного', 'center');
   };
   // Удержание сердечка — колесо цветов
   const favWheel = useFavWheel({
@@ -276,7 +276,7 @@ export function SongScreen() {
       if (!song || isPreview) return;
       const was = app.favs.includes(song.id);
       setFavColor(song.id, c);
-      if (!was) toast('Добавлено в избранное ♥');
+      if (!was) toast('Добавлено в избранное ♥', 'center');
     },
   });
   const heartColor = favWheel.preview || (song && app.favColors[song.id]) || C.text;
