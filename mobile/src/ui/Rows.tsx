@@ -107,7 +107,8 @@ const styles = StyleSheet.create({
   pressed: { backgroundColor: 'rgba(255,255,255,0.06)' },
   info: { flex: 1, minWidth: 0 },
   songInfo: { flex: 1, minWidth: 0, flexDirection: 'row' },
-  heartCol: { width: 20 },
+  // Сердечко по центру своего места, зазор до картинки и до названия одинаковый — 7
+  heartCol: { width: 14, marginLeft: -7, marginRight: 7, alignItems: 'center' },
   plName: { color: C.text, fontSize: 16, fontWeight: '600' },
   songName: { color: C.text, fontSize: 16, fontWeight: '500' },
   sub: { color: C.text3, fontSize: 13, marginTop: 3, lineHeight: 17.5 },
