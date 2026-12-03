@@ -11,7 +11,8 @@ export type Colors = {
   accent: string; accent2: string; onAccent: string;
   red: string; section: string; chord: string; playing: string;
   sep: string; tabbar: string; tabOff: string;
-  searchText: string;
+  searchText: string; searchHint: string;
+  chordBar: string;       // аккорды на панели над текстом песни
 };
 
 /** Цвета по умолчанию (с сайта). */
@@ -34,6 +35,8 @@ export const DEFAULT_COLORS: Colors = {
   tabbar: 'rgba(12,12,12,0.97)',       // нижняя панель вкладок
   tabOff: 'rgba(255,255,255,0.4)',     // невыбранная вкладка
   searchText: '#ffffff',               // текст в поле поиска
+  searchHint: 'rgba(235,235,245,0.6)', // подсказка в поле поиска («Поиск»…)
+  chordBar: '#0a84ff',                 // аккорды на панели суфлёра (как акцент)
 };
 
 /** Текущие цвета приложения. Меняются, когда заданы «Цвета с фото» (setColors). */
@@ -80,7 +83,9 @@ function schemeToColors(c: SchemeColors): Colors {
     text: c.text, text2: c.text2, text3: c.text3,
     accent: c.accent, accent2: c.accent, onAccent,
     red: DEFAULT_COLORS.red, section: c.section, chord: c.chord, playing: c.accent,
-    sep: c.sep, tabbar: c.tabbar, tabOff: c.tabOff, searchText: c.searchText,
+    sep: c.sep, tabbar: c.tabbar, tabOff: c.tabOff,
+    searchText: c.searchText, searchHint: mix(c.searchText, c.search, 0.4),
+    chordBar: c.chord,
   };
 }
 
@@ -118,7 +123,7 @@ export function currentScheme(prefs: Prefs, t: Theme): SchemeColors {
   const v: Record<RoleKey, string> = {
     bg, surface: solid(t.bg3, bg), search: solid(t.search, bg), searchText: solid(c.searchText, bg),
     text: solid(c.text, bg), text2: solid(c.text2, bg), text3: solid(c.text3, bg),
-    accent: c.accent, chord: c.chord, section: c.section,
+    accent: c.accent, chord: c.chordBar, section: c.section,
     tabbar: solid(c.tabbar, bg), tabOff: solid(c.tabOff, solid(c.tabbar, bg)), sep: solid(c.sep, bg),
   };
   return Object.fromEntries(ROLES.map((r) => [r.key, v[r.key]])) as SchemeColors;

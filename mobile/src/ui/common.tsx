@@ -62,7 +62,7 @@ export function SearchBar(props: {
         value={props.value}
         onChangeText={props.onChangeText}
         placeholder={props.placeholder || 'Поиск'}
-        placeholderTextColor={C.text3}
+        placeholderTextColor={C.searchHint}
         style={styles.sbarInput}
         returnKeyType="search"
         onSubmitEditing={props.onSubmit}

@@ -433,7 +433,7 @@ const styles = themed(() => StyleSheet.create({
   bar: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 18, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.sep },
   barTap: { paddingVertical: 2 },
   barFill: { flex: 1, alignSelf: 'stretch' },
-  cbVal: { color: C.accent, fontWeight: '700' },
+  cbVal: { color: C.chordBar, fontWeight: '700' },
   cbEdit: { paddingHorizontal: 10, paddingVertical: 2 },
   cbEditTxt: { color: C.text3, fontSize: 20 },
   fav: { color: C.text, fontSize: 22 },
