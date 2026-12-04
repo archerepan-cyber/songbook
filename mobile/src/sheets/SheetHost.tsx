@@ -82,7 +82,7 @@ function SongFormSheet({ visible, playlistId }: { visible: boolean; playlistId?:
     // Обложка не сохраняется — песня показывает обложку плейлиста
     addSong({ title: name, artist: artist.trim() || 'Неизвестен', key: key.trim(), lyrics: autoFormatLyrics(lyrics) }, plId);
     closeSheet();
-    toast('Добавлено: ' + name);
+    toast('Добавлено: ' + name, 'center');
   };
 
   return (

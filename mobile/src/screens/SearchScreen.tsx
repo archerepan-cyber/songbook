@@ -1,8 +1,7 @@
 // «Поиск песен»: история, найденная песня, добавление в плейлист, загрузка списком
 
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeOut } from 'react-native-reanimated';
 import { guard, SwipeScrollView } from '../nav/swipe';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -16,7 +15,7 @@ import { Header, PlaylistCover, SearchBar } from '../ui/common';
 import { C, TAB_H, useTheme, themed } from '../ui/theme';
 import { toast } from '../ui/Toast';
 
-type Status = { kind: 'idle' } | { kind: 'loading'; q: string } | { kind: 'notFound' } | { kind: 'error'; msg: string } | { kind: 'added'; title: string };
+type Status = { kind: 'idle' } | { kind: 'loading'; q: string } | { kind: 'notFound' } | { kind: 'error'; msg: string };
 
 export function SearchScreen() {
   const app = useAppState();
@@ -25,8 +24,6 @@ export function SearchScreen() {
   const [q, setQ] = useState('');
   const [found, setFound] = useState<FoundSong | null>(null);
   const [status, setStatus] = useState<Status>({ kind: 'idle' });
-  const addedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => { if (addedTimer.current) clearTimeout(addedTimer.current); }, []);
 
   const run = async (query = q) => {
     const text = query.trim();
@@ -52,10 +49,8 @@ export function SearchScreen() {
     const song = addSong({ title: found.title, artist: found.artist, lyrics: found.lyrics }, playlistId);
     setFound(null);
     setQ('');
-    setStatus({ kind: 'added', title: song.title });
-    if (addedTimer.current) clearTimeout(addedTimer.current);
-    addedTimer.current = setTimeout(() => setStatus({ kind: 'idle' }), 1000); // потом растворяется за 0,5 с
-    toast('Добавлено: ' + song.title);
+    setStatus({ kind: 'idle' });
+    toast('Добавлено: ' + song.title, 'center');
   };
 
   /** Закрыть найденную песню, ничего не добавляя, — назад к поиску и истории. */
@@ -102,11 +97,6 @@ export function SearchScreen() {
         ) : null}
         {status.kind === 'notFound' ? <Text style={styles.ildr}>😔 Текст не найден.{'\n'}<Text style={{ fontSize: 13 }}>Попробуйте уточнить запрос</Text></Text> : null}
         {status.kind === 'error' ? <Text style={styles.ildr}>⚠️ {status.msg}</Text> : null}
-        {status.kind === 'added' ? (
-          <Animated.View exiting={FadeOut.duration(500)}>
-            <Text style={[styles.ildr, { color: C.accent2 }]}>✓ «{status.title}» добавлена!</Text>
-          </Animated.View>
-        ) : null}
 
         {found ? (
           <View style={[styles.card, { backgroundColor: theme.hasImage ? 'rgba(20,20,20,0.85)' : theme.bg2 }]}>
