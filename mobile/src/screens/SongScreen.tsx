@@ -267,6 +267,9 @@ export function SongScreen() {
     closeMetaEdit();
     toast('Сохранено');
   };
+  const metaScroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const [metaH, setMetaH] = useState(0);
+  const lyricsY = useRef(0);
   const toggleMetaEdit = () => (metaEdit ? closeMetaEdit() : openMetaEdit());
   const openMetaEditRef = useRef(openMetaEdit);
   openMetaEditRef.current = openMetaEdit;
@@ -349,13 +352,26 @@ export function SongScreen() {
       ) : null}
 
       {metaEdit ? (
-        <ScrollView style={[styles.metaPanel, styles.metaFull, { backgroundColor: theme.hasImage ? 'rgba(0,0,0,0.5)' : theme.bg2 }]} keyboardShouldPersistTaps="handled">
+        <ScrollView
+          ref={metaScroll}
+          style={[styles.metaPanel, styles.metaFull, { backgroundColor: theme.hasImage ? 'rgba(0,0,0,0.5)' : theme.bg2 }]}
+          keyboardShouldPersistTaps="handled"
+          onLayout={(e) => setMetaH(e.nativeEvent.layout.height)}
+        >
           <Text style={styles.mepLbl}>Название</Text>
           <TextInput value={mTitle} onChangeText={setMTitle} style={[styles.mepInput, { backgroundColor: theme.bg3 }]} placeholder="Название песни" placeholderTextColor={C.text3} />
           <Text style={styles.mepLbl}>Исполнитель</Text>
           <TextInput value={mArtist} onChangeText={setMArtist} style={[styles.mepInput, { backgroundColor: theme.bg3 }]} placeholder="Исполнитель" placeholderTextColor={C.text3} />
           <Text style={styles.mepLbl}>Текст песни</Text>
-          <TextInput value={mLyrics} onChangeText={setMLyrics} multiline style={[styles.mepInput, styles.mepArea, { backgroundColor: theme.bg3 }]} placeholder="Вставьте текст..." placeholderTextColor={C.text3} />
+          {/* Поле текста не выше видимой части формы: тогда оно прокручивается само
+              и строка, которую печатаешь, не уходит под клавиатуру */}
+          <TextInput
+            value={mLyrics} onChangeText={setMLyrics} multiline
+            style={[styles.mepInput, styles.mepArea, { backgroundColor: theme.bg3 }, metaH > 0 ? { maxHeight: Math.max(200, metaH - 24) } : null]}
+            placeholder="Вставьте текст..." placeholderTextColor={C.text3}
+            onLayout={(e) => { lyricsY.current = e.nativeEvent.layout.y; }}
+            onFocus={() => setTimeout(() => metaScroll.current?.scrollTo({ y: Math.max(0, lyricsY.current - 12), animated: true }), 350)}
+          />
           <View style={styles.mepActions}>
             <Pressable style={[styles.mepCancel, { backgroundColor: theme.bg3 }]} onPress={closeMetaEdit}><Text style={styles.mepCancelTxt}>Отмена</Text></Pressable>
             <Pressable style={styles.mepSave} onPress={saveMetaEdit}><Text style={styles.mepSaveTxt}>Сохранить</Text></Pressable>

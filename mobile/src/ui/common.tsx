@@ -285,7 +285,8 @@ export const styles = themed(() => StyleSheet.create({
   fg: { paddingHorizontal: 20, paddingBottom: 14 },
   fl: { color: C.text3, fontSize: 12, fontWeight: '600', letterSpacing: 0.5, textTransform: 'uppercase', marginBottom: 6 },
   fi: { borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 16, color: C.text },
-  fiMulti: { minHeight: 140, textAlignVertical: 'top', lineHeight: 24 },
+  fiMulti: { minHeight: 140, maxHeight: 240, // выше не растёт — прокручивается само, печать не уходит под клавиатуру
+  textAlignVertical: 'top', lineHeight: 24 },
   actions: { flexDirection: 'row', gap: 10, paddingHorizontal: 20, paddingTop: 8 },
   btnC: { flex: 1, padding: 14, borderRadius: 14, alignItems: 'center' },
   btnCTxt: { color: C.text2, fontSize: 15, fontWeight: '600' },
