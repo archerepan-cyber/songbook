@@ -32,7 +32,7 @@ export const DEFAULT_COLORS: Colors = {
   playing: '#1db954',
   sep: 'rgba(255,255,255,0.1)',
   onAccent: '#ffffff',                 // текст на кнопке цвета акцента
-  tabbar: 'rgba(12,12,12,0.97)',       // нижняя панель вкладок
+  tabbar: '#0c0c0c',                  // нижняя панель вкладок
   tabOff: 'rgba(255,255,255,0.4)',     // невыбранная вкладка
   searchText: '#ffffff',               // текст в поле поиска
   searchHint: 'rgba(235,235,245,0.6)', // подсказка в поле поиска («Поиск»…)

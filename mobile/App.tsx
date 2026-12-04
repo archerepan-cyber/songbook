@@ -288,12 +288,12 @@ const TAB_ITEMS: { tab: Tab; icon: keyof typeof Ionicons.glyphMap; label: string
 
 function TabBar({ active, hidden }: { active: Tab; hidden?: boolean }) {
   const insets = useSafeAreaInsets();
-  const theme = useTheme();
+  useTheme(); // перерисовка при смене цветов
   const live = useLiveTab();
   if (hidden) return null;
   if (live) active = live;
   return (
-    <View style={[styles.tabbar, { paddingBottom: insets.bottom, backgroundColor: theme.hasImage ? 'rgba(0,0,0,0.5)' : C.tabbar }]}>
+    <View style={[styles.tabbar, { paddingBottom: insets.bottom, backgroundColor: C.tabbar }]}>
       {TAB_ITEMS.map(({ tab, icon, label }) => {
         const on = tab === active;
         return <TabItem key={tab} on={on} icon={icon} label={label} onPress={() => openTab(tab)} />;

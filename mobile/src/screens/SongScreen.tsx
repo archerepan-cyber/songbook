@@ -419,7 +419,7 @@ export function SongScreen() {
       </View>
 
       {/* Нижняя панель внутри песни — бегунок скорости суфлёра (новая песня — с нуля) */}
-      <View style={[styles.tabbar, { paddingBottom: insets.bottom, backgroundColor: theme.hasImage ? 'rgba(0,0,0,0.5)' : C.tabbar }]}>
+      <View style={[styles.tabbar, { paddingBottom: insets.bottom, backgroundColor: C.tabbar }]}>
         <SpeedDial initial={app.prefs.speed * 3} onChange={onDial} onCommit={onDialCommit} />
       </View>
       {/* Плавающая кнопка ▶/■ — где угодно на экране песни, размер меняется */}
