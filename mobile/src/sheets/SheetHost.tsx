@@ -249,25 +249,30 @@ function BatchSheet({ visible }: { visible: boolean }) {
     running.current = false;
     setResult({ added: added.current.length, total: lines.length, notFound });
     setPhase('done');
-    if (added.current.length) {
-      const pl = getPlaylist(plId);
-      toast(`Добавлено ${added.current.length} песен` + (pl ? ` в «${pl.name}»` : ''));
-    }
   };
 
-  /** «Отмена» во время загрузки удаляет уже добавленные песни. */
+  /** «Отмена» — и во время поиска, и после — убирает найденные песни. */
   const cancel = () => {
-    if (running.current) {
-      running.current = false;
-      added.current.forEach(deleteSong);
-      added.current = [];
-      toast('Загрузка отменена, песни удалены');
+    const had = added.current.length > 0;
+    running.current = false;
+    added.current.forEach(deleteSong);
+    added.current = [];
+    if (had) toast('Песни не добавлены', 'center');
+    closeSheet();
+  };
+  /** «Закрыть» после поиска — песни остаются. */
+  const keep = () => {
+    const n = added.current.length;
+    added.current = [];
+    if (n) {
+      const pl = getPlaylist(plId);
+      toast(`Добавлено ${n} песен` + (pl ? ` в «${pl.name}»` : ''), 'center');
     }
     closeSheet();
   };
 
   return (
-    <Sheet visible={visible} onClose={cancel} title="Загрузить список песен">
+    <Sheet visible={visible} onClose={phase === 'done' ? keep : cancel} title="Загрузить список песен">
       <Text style={styles.hint}>Формат: Исполнитель - Название (каждая с новой строки)</Text>
       <Field label="Список">
         <Input value={text} onChangeText={setText} multiline placeholder={'Исполнитель - Название\nИсполнитель 2 - Название 2'} editable={phase === 'idle'} autoCorrect={false} />
@@ -293,7 +298,7 @@ function BatchSheet({ visible }: { visible: boolean }) {
         </Text>
       ) : null}
       {phase === 'done'
-        ? <Buttons onCancel={closeSheet} onSave={closeSheet} saveLabel="Закрыть" />
+        ? <Buttons onCancel={cancel} onSave={keep} saveLabel="Закрыть" />
         : <Buttons onCancel={cancel} onSave={start} saveLabel={phase === 'running' ? 'Ищу…' : 'Найти и добавить'} disabled={phase === 'running'} />}
     </Sheet>
   );
