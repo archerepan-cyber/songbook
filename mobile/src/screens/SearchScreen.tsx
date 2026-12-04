@@ -117,10 +117,15 @@ export function SearchScreen() {
                 <Text style={styles.cardArtist}>{found.artist}</Text>
               </View>
             </View>
-            <Pressable onPress={guard(() => openPreview(found))}>
-              <SwipeScrollView style={styles.cardLyrics} nestedScrollEnabled>
+            {/* Текст листается сам по себе; нажатие (без прокрутки) открывает песню.
+                Нажимаемая часть — внутри прокрутки, а не вокруг неё: иначе
+                нажатие забирало палец и текст не проматывался. */}
+            <SwipeScrollView style={styles.cardLyrics} nestedScrollEnabled directionalLockEnabled>
+              <Pressable onPress={guard(() => openPreview(found))}>
                 <Text style={styles.cardLyricsTxt}>{found.lyrics}</Text>
-              </SwipeScrollView>
+              </Pressable>
+            </SwipeScrollView>
+            <Pressable onPress={guard(() => openPreview(found))}>
               <Text style={styles.previewHint}>Нажмите на текст, чтобы открыть целиком</Text>
             </Pressable>
             <View style={styles.cardActions}>
