@@ -18,9 +18,10 @@ export const PLAY_MAX = 184;  // самый большой размер
 const HOLD_MS = 400;
 const MOVE_SLOP = 6;
 const EDGE = 6;       // зазор до края экрана, когда кнопка прилипла
-const THROW = 0.18;   // сколько секунд «пролетает» брошенная кнопка (дальность броска)
-// Пружина как у Expo Go: быстро, с лёгким перелётом
-const SPRING = { damping: 18, stiffness: 190, mass: 1 };
+const THROW = 0.08;     // сколько секунд «пролетает» брошенная кнопка (дальность броска)
+const MAX_V = 1600;     // предел скорости броска, px/с
+// Пружина без раскачки: быстро доезжает и мягко встаёт, за край не вылетает
+const SPRING = { damping: 34, stiffness: 290, mass: 1, overshootClamping: true };
 
 // Цвета кнопки Expo Go (сняты со скриншота)
 const RING = '#34526f';
@@ -62,7 +63,7 @@ export const PlayButton = memo(function PlayButton({ playing, onToggle, bottomGa
     layer.current?.measureInWindow((x, y) => { offs.current = { dx: x, dy: y }; });
   };
 
-  const t = useRef({ x0: 0, y0: 0, cx0: 0, cy0: 0, s0: 0, d0: 0, mode: 'tap' as 'tap' | 'move' | 'size', lx: 0, ly: 0, lt: 0, vx: 0, vy: 0 });
+  const t = useRef({ x0: 0, y0: 0, cx0: 0, cy0: 0, s0: 0, d0: 0, mode: 'tap' as 'tap' | 'move' | 'size', lt: 0, pts: [] as { x: number; y: number; t: number }[] });
   const hold = useRef<ReturnType<typeof setTimeout> | null>(null);
   const clearHold = () => { if (hold.current) clearTimeout(hold.current); hold.current = null; };
   useEffect(() => clearHold, []);
@@ -74,7 +75,7 @@ export const PlayButton = memo(function PlayButton({ playing, onToggle, bottomGa
     const lx = pageX - offs.current.dx, ly = pageY - offs.current.dy;
     // Поймал на лету — останавливается под пальцем
     cancelAnimation(cx); cancelAnimation(cy);
-    t.current = { x0: pageX, y0: pageY, cx0: cx.value, cy0: cy.value, s0: size.value, d0: dist(lx, ly), mode: 'tap', lx: pageX, ly: pageY, lt: e.nativeEvent.timestamp, vx: 0, vy: 0 };
+    t.current = { x0: pageX, y0: pageY, cx0: cx.value, cy0: cy.value, s0: size.value, d0: dist(lx, ly), mode: 'tap', lt: e.nativeEvent.timestamp, pts: [{ x: pageX, y: pageY, t: e.nativeEvent.timestamp }] };
     pressed.value = withTiming(0.92, { duration: 90 });
     clearHold();
     hold.current = setTimeout(() => {
@@ -88,13 +89,10 @@ export const PlayButton = memo(function PlayButton({ playing, onToggle, bottomGa
     const c = t.current;
     const { pageX, pageY, timestamp } = e.nativeEvent;
     const dx = pageX - c.x0, dy = pageY - c.y0;
-    // Скорость пальца (px/мс, сглаженная) — для броска
-    const dt = timestamp - c.lt;
-    if (dt > 0) {
-      c.vx = c.vx * 0.3 + ((pageX - c.lx) / dt) * 0.7;
-      c.vy = c.vy * 0.3 + ((pageY - c.ly) / dt) * 0.7;
-      c.lx = pageX; c.ly = pageY; c.lt = timestamp;
-    }
+    // Последние точки пальца — по ним скорость броска
+    c.lt = timestamp;
+    c.pts.push({ x: pageX, y: pageY, t: timestamp });
+    while (c.pts.length > 2 && timestamp - c.pts[0].t > 70) c.pts.shift();
     if (c.mode === 'tap') {
       if (Math.hypot(dx, dy) < MOVE_SLOP) return;
       c.mode = 'move';
@@ -116,15 +114,17 @@ export const PlayButton = memo(function PlayButton({ playing, onToggle, bottomGa
     }
   };
 
-  // Отпустил: пролетает по инерции и пружинкой прилипает к ближайшему краю
+  // Отпустил: чуть пролетает по инерции и плавно прилипает к ближайшему краю (vx, vy — px/с)
   const settle = (vx: number, vy: number) => {
     if (!box.w || !box.h) return;
     const s = size.value;
-    const px = cx.value + vx * 1000 * THROW, py = cy.value + vy * 1000 * THROW;
+    const px = cx.value + vx * THROW, py = cy.value + vy * THROW;
     const p = clampPos(edgeX(px, s), py, s);
-    cx.value = withSpring(p.x, { ...SPRING, velocity: vx * 1000 });
-    cy.value = withSpring(p.y, { ...SPRING, velocity: vy * 1000 });
-    setPrefs({ playBtn: { x: p.x / box.w, y: p.y / box.h, size: s } });
+    cx.value = withSpring(p.x, { ...SPRING, velocity: vx });
+    cy.value = withSpring(p.y, { ...SPRING, velocity: vy });
+    // Запомнить — когда уже доехала (сохранение перерисовывает приложение, не мешаем полёту)
+    const { w, h } = box;
+    setTimeout(() => setPrefs({ playBtn: { x: p.x / w, y: p.y / h, size: s } }), 450);
   };
   const onEnd = (e: GestureResponderEvent) => {
     clearHold();
@@ -132,9 +132,16 @@ export const PlayButton = memo(function PlayButton({ playing, onToggle, bottomGa
     const c = t.current, m = c.mode;
     c.mode = 'tap';
     if (m === 'move') {
-      // Палец замер перед отпусканием — без броска
-      const still = e.nativeEvent.timestamp - c.lt > 80;
-      settle(still ? 0 : c.vx, still ? 0 : c.vy);
+      // Скорость за последние ~70 мс (px/с); палец замер перед отпусканием — без броска
+      let vx = 0, vy = 0;
+      const a = c.pts[0], b = c.pts[c.pts.length - 1];
+      if (e.nativeEvent.timestamp - c.lt < 80 && b.t - a.t > 8) {
+        vx = ((b.x - a.x) / (b.t - a.t)) * 1000;
+        vy = ((b.y - a.y) / (b.t - a.t)) * 1000;
+        const k = Math.min(1, MAX_V / (Math.hypot(vx, vy) || 1));
+        vx *= k; vy *= k;
+      }
+      settle(vx, vy);
     } else if (m === 'size') settle(0, 0);
     else {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
