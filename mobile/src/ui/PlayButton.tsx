@@ -1,11 +1,11 @@
 // Кнопка суфлёра ▶/■ — плавающая, как кнопка меню Expo Go (те же цвета и вид).
 // Тап — пуск/стоп. Потянул — переносится в любое место экрана песни.
 // Подержал 0,4 с (щелчок) и ведёшь палец от кнопки — растёт, к кнопке — уменьшается.
-// Место и размер запоминаются.
+// Место и размер запоминаются. В покое полупрозрачная (видно текст), при касании — яркая.
 
 import { memo, useEffect, useRef, useState } from 'react';
 import { type GestureResponderEvent, type LayoutChangeEvent, StyleSheet, View } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -16,6 +16,7 @@ export const PLAY_MIN = 52;   // как кнопка Expo Go
 export const PLAY_MAX = 184;  // самый большой размер
 const HOLD_MS = 400;
 const MOVE_SLOP = 6;
+const IDLE_OPACITY = 0.5; // в покое кнопка полупрозрачная — сквозь неё видно текст
 
 // Цвета кнопки Expo Go (сняты со скриншота)
 const RING = '#34526f';
@@ -33,6 +34,9 @@ export const PlayButton = memo(function PlayButton({ playing, onToggle, bottomGa
   const [box, setBox] = useState({ w: 0, h: 0 });
   const cx = useSharedValue(0), cy = useSharedValue(0), size = useSharedValue(saved?.size ?? PLAY_MIN);
   const pressed = useSharedValue(1);
+  const fade = useSharedValue(IDLE_OPACITY);
+  // Отпустил — чуть погодя снова становится полупрозрачной
+  const fadeBack = () => { fade.value = withDelay(500, withTiming(IDLE_OPACITY, { duration: 300 })); };
   const [iconSize, setIconSize] = useState(Math.round((saved?.size ?? PLAY_MIN) * 0.4));
   const layer = useRef<React.ComponentRef<typeof View>>(null);
   const offs = useRef({ dx: 0, dy: 0 }); // где слой кнопки на экране (page → слой)
@@ -66,6 +70,7 @@ export const PlayButton = memo(function PlayButton({ playing, onToggle, bottomGa
     const lx = pageX - offs.current.dx, ly = pageY - offs.current.dy;
     t.current = { x0: pageX, y0: pageY, cx0: cx.value, cy0: cy.value, s0: size.value, d0: dist(lx, ly), mode: 'tap' };
     pressed.value = withTiming(0.92, { duration: 90 });
+    fade.value = withTiming(1, { duration: 100 }); // при касании — полностью видна
     clearHold();
     hold.current = setTimeout(() => {
       if (t.current.mode !== 'tap') return;
@@ -106,6 +111,7 @@ export const PlayButton = memo(function PlayButton({ playing, onToggle, bottomGa
   const onEnd = () => {
     clearHold();
     pressed.value = withSpring(1);
+    fadeBack();
     const m = t.current.mode;
     t.current.mode = 'tap';
     if (m === 'tap') {
@@ -117,6 +123,7 @@ export const PlayButton = memo(function PlayButton({ playing, onToggle, bottomGa
   const onCancel = () => {
     clearHold();
     pressed.value = withSpring(1);
+    fadeBack();
     if (t.current.mode !== 'tap') save();
     t.current.mode = 'tap';
   };
@@ -128,6 +135,7 @@ export const PlayButton = memo(function PlayButton({ playing, onToggle, bottomGa
     height: size.value,
     borderRadius: size.value / 2,
     borderWidth: Math.max(3, size.value * 0.075),
+    opacity: fade.value,
     transform: [{ scale: pressed.value }],
   }));
 
