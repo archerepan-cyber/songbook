@@ -28,6 +28,25 @@ const SearchM = memo(SearchScreen);
 const SettingsM = memo(SettingsScreen);
 const SongsM = memo(SongsScreen);
 
+// Вкладка, над которой сейчас лента (пока листаешь) — таб-бар подсвечивает её
+// сразу, не дожидаясь, пока лента доедет и вкладка откроется.
+let liveTab: Tab | null = null;
+const liveSubs = new Set<() => void>();
+function setLiveTab(t: Tab | null) {
+  if (t === liveTab) return;
+  liveTab = t;
+  liveSubs.forEach((f) => f());
+}
+function useLiveTab() {
+  const [, force] = useState(0);
+  useEffect(() => {
+    const f = () => force((n) => n + 1);
+    liveSubs.add(f);
+    return () => { liveSubs.delete(f); };
+  }, []);
+  return liveTab;
+}
+
 export default function App() {
   useEffect(() => { loadState(); }, []);
   return (
@@ -122,6 +141,7 @@ function TabsPager({ tab, W, enabled }: { tab: Tab; W: number; enabled: boolean 
   const x = useRef(idx * W);
   const moving = useRef(false);   // лента в движении (тащат или доезжает)
   const dragging = useRef(false); // палец на ленте
+  const target = useRef<number | null>(null); // куда доедет лента после отпускания
 
   // Вкладку выбрали кнопкой внизу (или вернулись из песни) — ставим ленту туда
   useLayoutEffect(() => {
@@ -139,7 +159,10 @@ function TabsPager({ tab, W, enabled }: { tab: Tab; W: number; enabled: boolean 
     markSwipe(false);
     const page = Math.max(0, Math.min(TABS.length - 1, Math.round(pos / W)));
     if (TABS[page] !== getNav().screen) openTab(TABS[page]);
+    target.current = null;
+    setLiveTab(null);
   };
+  const pageAt = (pos: number) => TABS[Math.max(0, Math.min(TABS.length - 1, Math.round(pos / W)))];
 
   return (
     <ScrollView
@@ -156,15 +179,20 @@ function TabsPager({ tab, W, enabled }: { tab: Tab; W: number; enabled: boolean 
       onScroll={(e) => {
         const pos = e.nativeEvent.contentOffset.x;
         x.current = pos;
+        // Подсветка вкладки — сразу, по ходу ленты (после отпускания — та, куда доедет)
+        if (moving.current) setLiveTab(dragging.current || target.current === null ? pageAt(pos) : TABS[target.current]);
         // Доехал ровно до страницы без пальца — встал (сигнал «остановился»
         // iPhone присылает не всегда, если отпустить медленно)
         if (moving.current && !dragging.current && Math.abs(pos - Math.round(pos / W) * W) < 0.5) settle(pos);
       }}
-      onScrollBeginDrag={() => { moving.current = true; dragging.current = true; markSwipe(true); }}
+      onScrollBeginDrag={() => { moving.current = true; dragging.current = true; target.current = null; markSwipe(true); }}
       onScrollEndDrag={(e) => {
         dragging.current = false;
         markSwipe(false); // нажатия снова работают (через 0,3 с)
         const pos = e.nativeEvent.contentOffset.x;
+        // Отпустил — iPhone уже знает, куда доедет лента: подсвечиваем ту вкладку
+        const t = (e.nativeEvent as { targetContentOffset?: { x: number } }).targetContentOffset;
+        if (t) { target.current = TABS.indexOf(pageAt(t.x)); setLiveTab(TABS[target.current]); }
         if (Math.abs(pos - Math.round(pos / W) * W) < 0.5) settle(pos); // уже стоит ровно
       }}
       onMomentumScrollEnd={(e) => settle(e.nativeEvent.contentOffset.x)}
@@ -259,7 +287,9 @@ const TAB_ITEMS: { tab: Tab; icon: keyof typeof Ionicons.glyphMap; label: string
 function TabBar({ active, hidden }: { active: Tab; hidden?: boolean }) {
   const insets = useSafeAreaInsets();
   const theme = useTheme();
+  const live = useLiveTab();
   if (hidden) return null;
+  if (live) active = live;
   return (
     <View style={[styles.tabbar, { paddingBottom: insets.bottom, backgroundColor: theme.hasImage ? 'rgba(0,0,0,0.5)' : C.tabbar }]}>
       {TAB_ITEMS.map(({ tab, icon, label }) => {
