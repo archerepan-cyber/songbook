@@ -349,7 +349,7 @@ export function SongScreen() {
       ) : null}
 
       {metaEdit ? (
-        <ScrollView style={[styles.metaPanel, { backgroundColor: theme.hasImage ? 'rgba(0,0,0,0.5)' : theme.bg2 }]} keyboardShouldPersistTaps="handled">
+        <ScrollView style={[styles.metaPanel, styles.metaFull, { backgroundColor: theme.hasImage ? 'rgba(0,0,0,0.5)' : theme.bg2 }]} keyboardShouldPersistTaps="handled">
           <Text style={styles.mepLbl}>Название</Text>
           <TextInput value={mTitle} onChangeText={setMTitle} style={[styles.mepInput, { backgroundColor: theme.bg3 }]} placeholder="Название песни" placeholderTextColor={C.text3} />
           <Text style={styles.mepLbl}>Исполнитель</Text>
@@ -366,7 +366,7 @@ export function SongScreen() {
       {/* Текст песни */}
       <View
         ref={textBox}
-        style={styles.flex}
+        style={[styles.flex, metaEdit ? styles.hidden : null]}
         onLayout={() => textBox.current?.measureInWindow((_x, y) => { viewTop.current = y; })}
         onTouchStart={onPinchStart}
         onTouchMove={onPinchMove}
@@ -419,11 +419,14 @@ export function SongScreen() {
       </View>
 
       {/* Нижняя панель внутри песни — бегунок скорости суфлёра (новая песня — с нуля) */}
-      <View style={[styles.tabbar, { paddingBottom: insets.bottom, backgroundColor: C.tabbar }]}>
-        <SpeedDial initial={app.prefs.speed * 3} onChange={onDial} onCommit={onDialCommit} />
-      </View>
+      {/* В правке (текст, аккорды) бегунка и текста песни внизу нет */}
+      {!metaEdit && !chordsEdit ? (
+        <View style={[styles.tabbar, { paddingBottom: insets.bottom, backgroundColor: C.tabbar }]}>
+          <SpeedDial initial={Math.round(speedRef.current * 3)} onChange={onDial} onCommit={onDialCommit} />
+        </View>
+      ) : null}
       {/* Плавающая кнопка ▶/■ — где угодно на экране песни, размер меняется */}
-      {!metaEdit ? <PlayButton playing={running} onToggle={togglePlay} bottomGap={TAB_H + insets.bottom} /> : null}
+      {!metaEdit && !chordsEdit ? <PlayButton playing={running} onToggle={togglePlay} bottomGap={TAB_H + insets.bottom} /> : null}
       {favWheel.layer}
     </KeyboardAvoidingView>
   );
@@ -450,6 +453,9 @@ const styles = themed(() => StyleSheet.create({
   okBtn: { backgroundColor: C.accent, borderRadius: 10, paddingHorizontal: 16, paddingVertical: 10 },
   okTxt: { color: C.onAccent, fontWeight: '700', fontSize: 14 },
 
+  // Правка открыта — текста песни под формой нет, форма на весь экран
+  metaFull: { maxHeight: '100%', flex: 1 },
+  hidden: { display: 'none' },
   metaPanel: { maxHeight: '70%', paddingHorizontal: 16, paddingTop: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.sep },
   mepLbl: { color: C.text3, fontSize: 11, fontWeight: '600', letterSpacing: 0.5, textTransform: 'uppercase', marginBottom: 6 },
   mepInput: { borderRadius: 12, paddingHorizontal: 14, paddingVertical: 13, fontSize: 16, color: C.text, marginBottom: 12 },
