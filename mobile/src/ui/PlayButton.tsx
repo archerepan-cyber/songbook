@@ -5,11 +5,11 @@
 
 import { memo, useEffect, useRef, useState } from 'react';
 import { type GestureResponderEvent, type LayoutChangeEvent, StyleSheet, View } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
 
-import { getState, setPrefs } from '../store/store';
+import { getState, setPrefsQuiet } from '../store/store';
 import { usePagerLock } from '../nav/swipe';
 
 export const PLAY_MIN = 52;   // как кнопка Expo Go
@@ -36,7 +36,7 @@ export const PlayButton = memo(function PlayButton({ playing, onToggle, bottomGa
   const pressed = useSharedValue(1);
   const fade = useSharedValue(IDLE_OPACITY);
   // Отпустил — чуть погодя снова становится полупрозрачной
-  const fadeBack = () => { fade.value = withDelay(500, withTiming(IDLE_OPACITY, { duration: 300 })); };
+  const fadeBack = () => { fade.value = withDelay(500, withTiming(IDLE_OPACITY, { duration: 400, easing: Easing.inOut(Easing.quad) })); };
   const [iconSize, setIconSize] = useState(Math.round((saved?.size ?? PLAY_MIN) * 0.4));
   const layer = useRef<React.ComponentRef<typeof View>>(null);
   const offs = useRef({ dx: 0, dy: 0 }); // где слой кнопки на экране (page → слой)
@@ -106,7 +106,7 @@ export const PlayButton = memo(function PlayButton({ playing, onToggle, bottomGa
 
   const save = () => {
     if (!box.w || !box.h) return;
-    setPrefs({ playBtn: { x: cx.value / box.w, y: cy.value / box.h, size: size.value } });
+    setPrefsQuiet({ playBtn: { x: cx.value / box.w, y: cy.value / box.h, size: size.value } });
   };
   const onEnd = () => {
     clearHold();

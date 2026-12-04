@@ -9,7 +9,7 @@ import Animated, { FadeIn, FadeOut, useAnimatedStyle, useSharedValue, withTiming
 import { useKeepAwake } from 'expo-keep-awake';
 
 import type { Song } from '../types';
-import { getState, setFavColor, setPrefs, toggleFav, updateSong, useAppState } from '../store/store';
+import { getState, setFavColor, setPrefs, setPrefsQuiet, toggleFav, updateSong, useAppState } from '../store/store';
 import { useNav } from '../nav/nav';
 import { SwipeScrollView, setSwipeEditing, usePagerLock } from '../nav/swipe';
 import { autoFormatLyrics, parseLyrics } from '../utils/lyrics';
@@ -75,7 +75,7 @@ export function SongScreen() {
   const dragging = useRef(false);
   const speedRef = useRef(app.prefs.speed);
   const onDial = useCallback((v: number) => { speedRef.current = v / 3; }, []);
-  const onDialCommit = useCallback((v: number) => { setPrefs({ speed: v / 3 }); }, []);
+  const onDialCommit = useCallback((v: number) => { setPrefsQuiet({ speed: v / 3 }); }, []);
 
   const setRun = (on: boolean) => { setRunning(on); };
   // ▶ в самом конце песни — начать сначала

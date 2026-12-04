@@ -62,7 +62,9 @@ export default function App() {
 function Root() {
   const loaded = useLoaded();
   const app = useAppState();
-  const theme = useMemo(() => applyTheme(app.prefs), [app.prefs]);
+  const p = app.prefs;
+  // Тема зависит только от фона, затемнения и своих цветов — остальные настройки её не пересчитывают
+  const theme = useMemo(() => applyTheme(p), [p.bg, p.overlay, p.scheme]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!loaded) return <View style={{ flex: 1, backgroundColor: C.bg }} />;
 
   const bg = app.prefs.bg;

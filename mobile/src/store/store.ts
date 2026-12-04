@@ -41,9 +41,9 @@ function favRule(st: AppState): AppState {
   return st;
 }
 
-function set(next: Partial<AppState>) {
+function set(next: Partial<AppState>, quiet = false) {
   state = favRule({ ...state, ...next });
-  emit();
+  if (!quiet) emit();
   if (saveTimer) clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
     AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(state)).catch(() => {});
@@ -162,6 +162,11 @@ export function reorderSongs(ids: string[], playlistId: string | null) {
 // ── Настройки и история поиска ──
 export function setPrefs(patch: Partial<Prefs>) {
   set({ prefs: { ...state.prefs, ...patch } });
+}
+/** Запомнить настройку без перерисовки экранов (место кнопки ▶/■, скорость бегунка):
+ *  перерисовка всего приложения в этот момент давала рывок анимации. */
+export function setPrefsQuiet(patch: Partial<Prefs>) {
+  set({ prefs: { ...state.prefs, ...patch } }, true);
 }
 
 export function pushHistory(q: string) {
