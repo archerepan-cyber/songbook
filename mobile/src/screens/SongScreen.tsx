@@ -1,8 +1,8 @@
 // Экран песни: панель аккордов, текст, суфлёр, зум двумя пальцами, правка
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  type GestureResponderEvent, KeyboardAvoidingView, type LayoutChangeEvent, Platform, type NativeScrollEvent, type NativeSyntheticEvent, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
+  type GestureResponderEvent, KeyboardAvoidingView, Platform, type NativeScrollEvent, type NativeSyntheticEvent, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { FadeIn, FadeOut, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -144,7 +144,7 @@ export function SongScreen() {
 
   // ✕ на значке: обычный размер и в начало песни
   const resetZoom = () => {
-    pending.current = null;
+    anchor.current = { mid: 0 };
     commitZoom(1);
     offset.current = 0;
     requestAnimationFrame(() => scrollRef.current?.scrollTo({ y: 0, animated: false }));
@@ -152,15 +152,15 @@ export function SongScreen() {
 
   const commitZoom = (z: number) => {
     const next = z < 1.08 ? 1 : clamp(z, ZOOM_MIN, ZOOM_MAX);
+    const ratio = next / zoom;
+    live.value = 1;
     setPinching(false);
-    if (next === zoom) { live.value = 1; pending.current = null; }
-    else {
-      // Растянутая картинка остаётся, пока текст не перестроится в новом размере:
-      // сброс растяжения и прокрутка к той же строке — в useLayoutEffect ниже,
-      // до показа кадра. Иначе мелькал старый размер и строка «прыгала».
-      if (pending.current) pending.current.until = Date.now() + 600;
-      setPrefs({ zoom: next });
-    }
+    setPrefs({ zoom: next });
+    // Держим на месте ту строку, что была между пальцами (как на сайте)
+    const a = anchor.current;
+    const y = Math.max(0, (offset.current + a.mid - PAD) * ratio + PAD - a.mid);
+    offset.current = y;
+    requestAnimationFrame(() => scrollRef.current?.scrollTo({ y, animated: false }));
     if (badgeTimer.current) clearTimeout(badgeTimer.current);
     badgeTimer.current = setTimeout(() => setBadge(false), 150); // как на сайте
     if (next > 1.01) { closeEditorsOnZoom(); }
@@ -175,14 +175,7 @@ export function SongScreen() {
   // Точка между пальцами: где она на экране текста и откуда растёт масштаб
   const viewTop = useRef(0);
   const textBox = useRef<React.ComponentRef<typeof View>>(null);
-  // Строка между пальцами: какая (номер), в каком месте строки (доля высоты)
-  // и где на экране были пальцы. После увеличения текст переносится по-новому,
-  // поэтому держим на месте именно эту строку, а не считаем пропорцию.
-  const pending = useRef<{ i: number; frac: number; screenY: number; until: number } | null>(null);
-  const lineBox = useRef<{ y: number; h: number }[]>([]);
-  type LineNode = React.ComponentRef<typeof View> | React.ComponentRef<typeof Text>;
-  const lineRefs = useRef<(LineNode | null)[]>([]);
-  const lyricsRef = useRef<React.ComponentRef<typeof View>>(null);
+  const anchor = useRef({ mid: 0 });
   const [originY, setOriginY] = useState(0);
   const freeze = (on: boolean) => {
     lockPager(on);
@@ -200,7 +193,7 @@ export function SongScreen() {
     pinchD0.current = 0;
     freeze(false);
     if (commit) commitZoom(zoom * live.value);
-    else { live.value = 1; pending.current = null; }
+    else live.value = 1;
   };
   const onPinchStart = (e: GestureResponderEvent) => {
     e.nativeEvent.changedTouches.forEach((t) => down.current.add(String(t.identifier)));
@@ -211,16 +204,9 @@ export function SongScreen() {
     if (down.current.size < 2 || t.length < 2) return;
     if (!pinchD0.current) {
       pinchD0.current = gap(t) || 1;
-      const screenY = (t[0].pageY + t[1].pageY) / 2;
-      const cy = Math.max(0, offset.current + screenY - viewTop.current - PAD);
-      // какая строка под пальцами
-      let i = -1;
-      lineBox.current.forEach((b, k) => { if (b && b.y <= cy) i = k; });
-      if (i >= 0) {
-        const b = lineBox.current[i];
-        pending.current = { i, frac: b.h > 0 ? Math.min(1, (cy - b.y) / b.h) : 0, screenY, until: 0 };
-      } else pending.current = null;
-      setOriginY(cy);
+      const mid = (t[0].pageY + t[1].pageY) / 2 - viewTop.current;
+      anchor.current = { mid };
+      setOriginY(Math.max(0, offset.current + mid - PAD));
       freeze(true);
       startPinch();
       return;
@@ -238,31 +224,6 @@ export function SongScreen() {
   useEffect(() => { down.current.clear(); stopPinch(false); setTextScroll(true); }, [nav.songId, nav.preview]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pinchStyle = useAnimatedStyle(() => ({ transform: [{ scale: live.value }] }));
-
-  // Ставим строку из-под пальцев туда же на экране, где были пальцы
-  const applyAnchor = () => {
-    const p = pending.current;
-    if (!p) return;
-    if (p.until && Date.now() > p.until) { pending.current = null; return; }
-    const place = (top: number, y: number, h: number) => {
-      const target = Math.max(0, y + p.frac * h + PAD - (p.screenY - top));
-      offset.current = target;
-      scrollRef.current?.scrollTo({ y: target, animated: false });
-    };
-    textBox.current?.measureInWindow((_x, top) => {
-      viewTop.current = top;
-      const node = lineRefs.current[p.i];
-      const box = lineBox.current[p.i];
-      if (node && lyricsRef.current) {
-        node.measureLayout(lyricsRef.current, (_lx, y, _w, h) => place(top, y, h), () => { if (box) place(top, box.y, box.h); });
-      } else if (box) place(top, box.y, box.h);
-    });
-  };
-  // Новый размер уже разложен, но ещё не показан: убираем растяжение и прокручиваем
-  useLayoutEffect(() => {
-    live.value = 1;
-    applyAnchor();
-  }, [zoom]); // eslint-disable-line react-hooks/exhaustive-deps
   const [badgeZoom, setBadgeZoom] = useState(zoom);
   useEffect(() => { setBadgeZoom(zoom); }, [zoom]);
 
@@ -342,7 +303,6 @@ export function SongScreen() {
 
   const lines = useMemo(() => parseLyrics(song?.lyrics || ''), [song?.lyrics]);
   const firstLyric = lines.findIndex((l) => l.kind === 'lyric');
-  useMemo(() => { lineBox.current = []; lineRefs.current = []; }, [lines]);
 
   if (!song) return <View style={styles.root} />;
 
@@ -407,11 +367,7 @@ export function SongScreen() {
       <View
         ref={textBox}
         style={styles.flex}
-        onLayout={() => {
-          // панель аккордов растёт с увеличением — текст сдвигается, поправляем
-          if (pending.current) applyAnchor();
-          else textBox.current?.measureInWindow((_x, y) => { viewTop.current = y; });
-        }}
+        onLayout={() => textBox.current?.measureInWindow((_x, y) => { viewTop.current = y; })}
         onTouchStart={onPinchStart}
         onTouchMove={onPinchMove}
         onTouchEnd={onPinchEnd}
@@ -429,21 +385,17 @@ export function SongScreen() {
             onLayout={(e) => { sizes.current.view = e.nativeEvent.layout.height; updateMax(); }}
             contentContainerStyle={{ padding: 18, paddingBottom: TAB_H + insets.bottom + 80 }}
           >
-            <Animated.View ref={lyricsRef} style={[styles.lyrics, { transformOrigin: [0, originY, 0] }, pinchStyle]}>
+            <Animated.View style={[styles.lyrics, { transformOrigin: [0, originY, 0] }, pinchStyle]}>
               {lines.map((l, i) => {
-                const lp = {
-                  ref: (r: LineNode | null) => { lineRefs.current[i] = r; },
-                  onLayout: (e: LayoutChangeEvent) => { const { y, height } = e.nativeEvent.layout; lineBox.current[i] = { y, h: height }; },
-                };
-                if (l.kind === 'gap') return <View key={l.key} {...lp} style={{ height: fz(10) }} />;
+                if (l.kind === 'gap') return <View key={l.key} style={{ height: fz(10) }} />;
                 if (l.kind === 'section') {
-                  return <Text key={l.key} {...lp} style={[styles.section, { fontSize: fz(11), marginTop: fz(32), marginBottom: fz(14) }]}>{l.text}</Text>;
+                  return <Text key={l.key} style={[styles.section, { fontSize: fz(11), marginTop: fz(32), marginBottom: fz(14) }]}>{l.text}</Text>;
                 }
                 if (l.kind === 'chord') {
-                  return <Text key={l.key} {...lp} style={[styles.chord, { fontSize: fz(15), lineHeight: fz(21), fontWeight: chordW }]}>{l.text}</Text>;
+                  return <Text key={l.key} style={[styles.chord, { fontSize: fz(15), lineHeight: fz(21), fontWeight: chordW }]}>{l.text}</Text>;
                 }
                 return (
-                  <Text key={l.key} {...lp} style={[styles.lyric, { fontSize: fz(22), lineHeight: fz(27.5), marginBottom: fz(18), fontWeight: lyricW }]}>
+                  <Text key={l.key} style={[styles.lyric, { fontSize: fz(22), lineHeight: fz(27.5), marginBottom: fz(18), fontWeight: lyricW }]}>
                     {l.text}
                     {i === firstLyric ? <Text style={styles.inlinePencil} onPress={toggleMetaEdit}>{'  ✎'}</Text> : null}
                   </Text>
