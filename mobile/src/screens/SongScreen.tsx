@@ -1,17 +1,16 @@
 // Экран песни: панель аккордов, текст, суфлёр, зум двумя пальцами, правка
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   type GestureResponderEvent, KeyboardAvoidingView, Platform, type NativeScrollEvent, type NativeSyntheticEvent, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { FadeIn, FadeOut, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useKeepAwake } from 'expo-keep-awake';
-import { Ionicons } from '@expo/vector-icons';
 
 import type { Song } from '../types';
 import { getState, setFavColor, setPrefs, toggleFav, updateSong, useAppState } from '../store/store';
-import { goBack, useNav } from '../nav/nav';
+import { useNav } from '../nav/nav';
 import { SwipeScrollView, setSwipeEditing, usePagerLock } from '../nav/swipe';
 import { autoFormatLyrics, parseLyrics } from '../utils/lyrics';
 import { clamp } from '../utils/misc';
@@ -19,6 +18,7 @@ import { C, TAB_H, useTheme, themed } from '../ui/theme';
 import { alpha } from '../ui/scheme';
 import { toast } from '../ui/Toast';
 import { useFavWheel } from '../ui/FavWheel';
+import { SpeedDial } from '../ui/SpeedDial';
 
 const ZOOM_MIN = 1, ZOOM_MAX = 3;
 const PAD = 18; // отступ текста сверху
@@ -63,8 +63,8 @@ export function SongScreen() {
   const badgeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // ── Суфлёр ──
+  // Суфлёр управляется бегунком внизу: 0 — стоит, 1…30 — едет (скорость = деление / 3)
   const [running, setRunning] = useState(false);
-  const speed = app.prefs.speed;
   // Суфлёр и прокрутка — на обычном JS (requestAnimationFrame), как автопрокрутка
   // в списках. Анимационные useFrameCallback/scrollTo не используем: они роняли
   // Expo Go и мешали свайпу «назад».
@@ -72,10 +72,11 @@ export function SongScreen() {
   const offset = useRef(0);
   const maxOffset = useRef(0);
   const dragging = useRef(false);
-  const speedRef = useRef(speed);
-  speedRef.current = speed;
+  const speedRef = useRef(0);
+  const onDial = useCallback((v: number) => { speedRef.current = v / 3; setRunning(v > 0); }, []);
 
-  const setRun = (on: boolean) => { setRunning(on); };
+  const [dialKey, setDialKey] = useState(0); // новая песня — бегунок заново с нуля
+  const setRun = (on: boolean) => { if (!on) { speedRef.current = 0; setDialKey((k) => k + 1); } setRunning(on); };
 
   // Длину текста знаем сразу, а не только после ручной прокрутки
   const sizes = useRef({ content: 0, view: 0 });
@@ -89,14 +90,10 @@ export function SongScreen() {
       const dt = last ? Math.min(t - last, 100) : 16;
       last = t;
       if (!dragging.current) {
-        offset.current += pxPerMs(speedRef.current) * dt;
-        if (offset.current >= maxOffset.current) {
-          offset.current = maxOffset.current;
-          scrollRef.current?.scrollTo({ y: offset.current, animated: false });
-          setRunning(false);
-          return;
-        }
-        scrollRef.current?.scrollTo({ y: offset.current, animated: false });
+        // Дошёл до конца — стоит в конце; прокрутишь вверх — поедет снова
+        const prev = offset.current;
+        offset.current = Math.min(prev + pxPerMs(speedRef.current) * dt, Math.max(prev, maxOffset.current));
+        if (offset.current !== prev) scrollRef.current?.scrollTo({ y: offset.current, animated: false });
       }
       raf = requestAnimationFrame(tick);
     };
@@ -405,24 +402,9 @@ export function SongScreen() {
           ) : null}
       </View>
 
-      {/* Нижняя панель внутри песни */}
+      {/* Нижняя панель внутри песни — бегунок скорости суфлёра (новая песня — с нуля) */}
       <View style={[styles.tabbar, { paddingBottom: insets.bottom, backgroundColor: theme.hasImage ? 'rgba(0,0,0,0.5)' : C.tabbar }]}>
-        <Pressable style={styles.tab} onPress={() => { setRun(false); goBack(); }}>
-          <Ionicons name="grid-outline" size={22} color={C.tabOff} />
-          <Text style={styles.tabLbl}>{isPreview ? 'Поиск' : 'Плейлист'}</Text>
-        </Pressable>
-        <Pressable style={styles.tab} onPress={() => setRun(!running)}>
-          <Ionicons name={running ? 'stop' : 'play'} size={22} color={running ? C.playing : C.tabOff} />
-          <Text style={[styles.tabLbl, running && { color: C.playing }]}>{running ? 'Стоп' : 'Суфлёр'}</Text>
-        </Pressable>
-        <View style={styles.tab}>
-          <View style={styles.spdRow}>
-            <Pressable hitSlop={10} onPress={() => setPrefs({ speed: clamp(speed - 1, 1, 10) })}><Text style={styles.spdBtn}>−</Text></Pressable>
-            <Text style={styles.spdNum}>{speed}</Text>
-            <Pressable hitSlop={10} onPress={() => setPrefs({ speed: clamp(speed + 1, 1, 10) })}><Text style={styles.spdBtn}>＋</Text></Pressable>
-          </View>
-          <Text style={styles.tabLbl}>Скорость</Text>
-        </View>
+        <SpeedDial key={dialKey} onChange={onDial} />
       </View>
       {favWheel.layer}
     </KeyboardAvoidingView>
@@ -473,9 +455,4 @@ const styles = themed(() => StyleSheet.create({
   zoomBadgeTxt: { color: C.accent, fontSize: 12, fontWeight: '600' },
 
   tabbar: { flexDirection: 'row', minHeight: TAB_H },
-  tab: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingTop: 8, paddingBottom: 5, gap: 3 },
-  tabLbl: { color: C.tabOff, fontSize: 10, fontWeight: '500' },
-  spdRow: { flexDirection: 'row', alignItems: 'center' },
-  spdBtn: { color: C.text2, fontSize: 24, fontWeight: '300', paddingHorizontal: 8, lineHeight: 26 },
-  spdNum: { color: C.text, fontSize: 16, fontWeight: '600', minWidth: 22, textAlign: 'center' },
 }));
