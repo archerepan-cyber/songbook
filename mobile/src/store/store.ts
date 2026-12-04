@@ -170,7 +170,7 @@ export function setPrefsQuiet(patch: Partial<Prefs>) {
 }
 
 export function pushHistory(q: string) {
-  set({ history: [q, ...state.history.filter((h) => h !== q)].slice(0, 10) });
+  set({ history: [q, ...state.history.filter((h) => h !== q)] });
 }
 export const removeHistory = (q: string) => set({ history: state.history.filter((h) => h !== q) });
 export const clearHistory = () => set({ history: [] });
