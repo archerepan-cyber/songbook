@@ -19,6 +19,7 @@ import { alpha } from '../ui/scheme';
 import { toast } from '../ui/Toast';
 import { useFavWheel } from '../ui/FavWheel';
 import { SpeedDial } from '../ui/SpeedDial';
+import { PlayButton } from '../ui/PlayButton';
 
 const ZOOM_MIN = 1, ZOOM_MAX = 3;
 const PAD = 18; // отступ текста сверху
@@ -63,7 +64,7 @@ export function SongScreen() {
   const badgeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // ── Суфлёр ──
-  // Суфлёр управляется бегунком внизу: 0 — стоит, 1…30 — едет (скорость = деление / 3)
+  // Суфлёр: пуск/стоп — кнопкой ▶/■, скорость — бегунком внизу (деление / 3)
   const [running, setRunning] = useState(false);
   // Суфлёр и прокрутка — на обычном JS (requestAnimationFrame), как автопрокрутка
   // в списках. Анимационные useFrameCallback/scrollTo не используем: они роняли
@@ -72,11 +73,21 @@ export function SongScreen() {
   const offset = useRef(0);
   const maxOffset = useRef(0);
   const dragging = useRef(false);
-  const speedRef = useRef(0);
-  const onDial = useCallback((v: number) => { speedRef.current = v / 3; setRunning(v > 0); }, []);
+  const speedRef = useRef(app.prefs.speed);
+  const onDial = useCallback((v: number) => { speedRef.current = v / 3; }, []);
+  const onDialCommit = useCallback((v: number) => { setPrefs({ speed: v / 3 }); }, []);
 
-  const [dialKey, setDialKey] = useState(0); // новая песня — бегунок заново с нуля
-  const setRun = (on: boolean) => { if (!on) { speedRef.current = 0; setDialKey((k) => k + 1); } setRunning(on); };
+  const setRun = (on: boolean) => { setRunning(on); };
+  // ▶ в самом конце песни — начать сначала
+  const togglePlay = useCallback(() => {
+    setRunning((on) => {
+      if (!on && maxOffset.current > 0 && offset.current >= maxOffset.current - 1) {
+        offset.current = 0;
+        scrollRef.current?.scrollTo({ y: 0, animated: false });
+      }
+      return !on;
+    });
+  }, []);
 
   // Длину текста знаем сразу, а не только после ручной прокрутки
   const sizes = useRef({ content: 0, view: 0 });
@@ -90,10 +101,15 @@ export function SongScreen() {
       const dt = last ? Math.min(t - last, 100) : 16;
       last = t;
       if (!dragging.current) {
-        // Дошёл до конца — стоит в конце; прокрутишь вверх — поедет снова
-        const prev = offset.current;
-        offset.current = Math.min(prev + pxPerMs(speedRef.current) * dt, Math.max(prev, maxOffset.current));
-        if (offset.current !== prev) scrollRef.current?.scrollTo({ y: offset.current, animated: false });
+        offset.current += pxPerMs(speedRef.current) * dt;
+        // Дошёл до конца — стоп (кнопка снова ▶)
+        if (offset.current >= maxOffset.current) {
+          offset.current = maxOffset.current;
+          scrollRef.current?.scrollTo({ y: offset.current, animated: false });
+          setRunning(false);
+          return;
+        }
+        scrollRef.current?.scrollTo({ y: offset.current, animated: false });
       }
       raf = requestAnimationFrame(tick);
     };
@@ -404,8 +420,10 @@ export function SongScreen() {
 
       {/* Нижняя панель внутри песни — бегунок скорости суфлёра (новая песня — с нуля) */}
       <View style={[styles.tabbar, { paddingBottom: insets.bottom, backgroundColor: theme.hasImage ? 'rgba(0,0,0,0.5)' : C.tabbar }]}>
-        <SpeedDial key={dialKey} onChange={onDial} />
+        <SpeedDial initial={app.prefs.speed * 3} onChange={onDial} onCommit={onDialCommit} />
       </View>
+      {/* Плавающая кнопка ▶/■ — где угодно на экране песни, размер меняется */}
+      {!metaEdit ? <PlayButton playing={running} onToggle={togglePlay} bottomGap={TAB_H + insets.bottom} /> : null}
       {favWheel.layer}
     </KeyboardAvoidingView>
   );

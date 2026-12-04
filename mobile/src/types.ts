@@ -36,7 +36,8 @@ export type Prefs = {
   bg: Background;
   overlay: number;      // 50…90, как ползунок на сайте
   zoom: number;         // 1…3
-  speed: number;        // 1…10
+  speed: number;        // 1/3…10 (бегунок: деление / 3)
+  playBtn?: { x: number; y: number; size: number }; // кнопка ▶/■ в песне: центр (доли экрана) и размер
   scheme?: ColorScheme | null;   // свои цвета частей приложения (нет — стандартные)
 };
 

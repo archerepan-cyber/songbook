@@ -1,10 +1,11 @@
 // Бегунок скорости суфлёра — как колёсико наклона в «Фото» на iPhone.
 // Шкала с делениями едет под неподвижной меткой по центру; каждое деление —
-// лёгкий щелчок (haptics). 0 — суфлёр стоит, дальше — едет, чем дальше, тем быстрее.
+// лёгкий щелчок (haptics). Чем дальше от нуля, тем быстрее едет текст.
 // Можно махнуть: шкала докатится по инерции и встанет точно на деление.
+// Запуск и остановка — отдельной кнопкой ▶/■ (PlayButton).
 
 import { memo, useEffect, useRef, useState } from 'react';
-import { type GestureResponderEvent, type LayoutChangeEvent, Pressable, StyleSheet, Text, View } from 'react-native';
+import { type GestureResponderEvent, type LayoutChangeEvent, StyleSheet, Text, View } from 'react-native';
 import Animated, { type SharedValue, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 
@@ -13,29 +14,37 @@ import { C, themed } from './theme';
 import { alpha } from './scheme';
 
 export const DIAL_MAX = 30; // делений; скорость суфлёра = значение / 3 (до 10, как раньше)
+export const DIAL_MIN = 1;
 const SP = 10;              // расстояние между делениями, px
 const TICK_H = 14, TICK_ON_H = 22;
 
-type Props = { onChange: (v: number) => void };
+type Props = {
+  initial: number;                 // с какого деления начать
+  onChange: (v: number) => void;   // каждое новое деление (пока тянешь)
+  onCommit: (v: number) => void;   // шкала встала — запомнить
+};
 
-export const SpeedDial = memo(function SpeedDial({ onChange }: Props) {
+export const SpeedDial = memo(function SpeedDial({ initial, onChange, onCommit }: Props) {
   const lockPager = usePagerLock();
-  const val = useSharedValue(0);      // положение шкалы (дробное, пока тянешь)
-  const [shown, setShown] = useState(0); // число над меткой
+  const init = Math.max(DIAL_MIN, Math.min(DIAL_MAX, Math.round(initial)));
+  const val = useSharedValue(init);      // положение шкалы (дробное, пока тянешь)
+  const [shown, setShown] = useState(init); // число над меткой
   const [w, setW] = useState(0);
-  const cur = useRef(0);              // текущее значение (дробное)
-  const step = useRef(0);             // последнее деление — для щелчка
+  const cur = useRef(init);              // текущее значение (дробное)
+  const step = useRef(init);             // последнее деление — для щелчка
   const touch = useRef({ x: 0, v: 0, lastX: 0, lastT: 0, vel: 0 });
   const raf = useRef(0);
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
+  const onCommitRef = useRef(onCommit);
+  onCommitRef.current = onCommit;
 
   const stopInertia = () => { if (raf.current) cancelAnimationFrame(raf.current); raf.current = 0; };
   useEffect(() => stopInertia, []);
 
   // Поставить шкалу; на каждом новом делении — щелчок и новое значение
   const setVal = (v: number) => {
-    const c = Math.max(0, Math.min(DIAL_MAX, v));
+    const c = Math.max(DIAL_MIN, Math.min(DIAL_MAX, v));
     cur.current = c;
     val.value = c;
     const s = Math.round(c);
@@ -52,6 +61,7 @@ export const SpeedDial = memo(function SpeedDial({ onChange }: Props) {
     const s = Math.round(cur.current);
     setVal(s);
     val.value = withTiming(s, { duration: 120 });
+    onCommitRef.current(s);
   };
 
   const onStart = (e: GestureResponderEvent) => {
@@ -79,24 +89,13 @@ export const SpeedDial = memo(function SpeedDial({ onChange }: Props) {
       last = now;
       const c = setVal(cur.current + vel * dt);
       vel *= Math.pow(0.994, dt); // плавное торможение
-      if (Math.abs(vel) < 0.003 || c <= 0 || c >= DIAL_MAX) { raf.current = 0; snap(); return; }
+      if (Math.abs(vel) < 0.003 || c <= DIAL_MIN || c >= DIAL_MAX) { raf.current = 0; snap(); return; }
       raf.current = requestAnimationFrame(frame);
     };
     raf.current = requestAnimationFrame(frame);
   };
 
-  // Тап по числу — стоп (вернуть на 0)
-  const stop = () => {
-    stopInertia();
-    step.current = 0; cur.current = 0;
-    setShown(0);
-    onChangeRef.current(0);
-    val.value = withTiming(0, { duration: 250 });
-    Haptics.selectionAsync().catch(() => {});
-  };
-
   const stripStyle = useAnimatedStyle(() => ({ transform: [{ translateX: w / 2 - val.value * SP }] }));
-  const on = shown > 0;
 
   return (
     <View
@@ -107,9 +106,9 @@ export const SpeedDial = memo(function SpeedDial({ onChange }: Props) {
       onTouchEnd={onEnd}
       onTouchCancel={onEnd}
     >
-      <Pressable hitSlop={8} onPress={stop} disabled={!on} style={styles.numBox}>
-        <Text style={[styles.num, on && { color: C.accent }]}>{shown}</Text>
-      </Pressable>
+      <View style={styles.numBox} pointerEvents="none">
+        <Text style={styles.num}>{shown}</Text>
+      </View>
       <View style={styles.track} pointerEvents="none">
         {w ? (
           <Animated.View style={[styles.strip, stripStyle]}>
@@ -145,7 +144,7 @@ function Tick({ i, val, half }: { i: number; val: SharedValue<number>; half: num
 const styles = themed(() => StyleSheet.create({
   root: { flex: 1, alignSelf: 'stretch', justifyContent: 'center', paddingTop: 4 },
   numBox: { alignSelf: 'center', paddingHorizontal: 10 },
-  num: { color: C.text2, fontSize: 13, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  num: { color: C.accent, fontSize: 13, fontWeight: '600', fontVariant: ['tabular-nums'] },
   track: { height: TICK_ON_H + 8, marginTop: 2, overflow: 'hidden' },
   strip: { position: 'absolute', left: 0, top: 0, bottom: 0, width: (DIAL_MAX + 1) * SP },
   slot: { position: 'absolute', top: 0, bottom: 0, width: SP, alignItems: 'center', justifyContent: 'flex-end' },
