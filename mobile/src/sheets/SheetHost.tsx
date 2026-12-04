@@ -20,6 +20,11 @@ import { pendingEdit } from '../screens/SongScreen';
 import { confirmDeleteSong } from '../ui/actions';
 import { ColorRoleSheet } from './ColorRoleSheet';
 
+
+/** Уведомление после закрытия шторки: пока шторка уезжает (~0,35 с), она
+ *  закрывает уведомление, и оно казалось короче остальных. Ждём, потом показываем. */
+const toastAfterClose = (msg: string) => setTimeout(() => toast(msg, 'center'), 350);
+
 export function SheetHost() {
   const sheet = useSheet();
   return (
@@ -82,7 +87,7 @@ function SongFormSheet({ visible, playlistId }: { visible: boolean; playlistId?:
     // Обложка не сохраняется — песня показывает обложку плейлиста
     addSong({ title: name, artist: artist.trim() || 'Неизвестен', key: key.trim(), lyrics: autoFormatLyrics(lyrics) }, plId);
     closeSheet();
-    toast('Добавлено: ' + name, 'center');
+    toastAfterClose('Добавлено: ' + name);
   };
 
   return (
@@ -257,7 +262,7 @@ function BatchSheet({ visible }: { visible: boolean }) {
     running.current = false;
     added.current.forEach(deleteSong);
     added.current = [];
-    if (had) toast('Песни не добавлены', 'center');
+    if (had) toastAfterClose('Песни не добавлены');
     closeSheet();
   };
   /** «Закрыть» после поиска — песни остаются. */
@@ -266,7 +271,7 @@ function BatchSheet({ visible }: { visible: boolean }) {
     added.current = [];
     if (n) {
       const pl = getPlaylist(plId);
-      toast(`Добавлено ${n} песен` + (pl ? ` в «${pl.name}»` : ''), 'center');
+      toastAfterClose(`Добавлено ${n} песен` + (pl ? ` в «${pl.name}»` : ''));
     }
     closeSheet();
   };
