@@ -279,6 +279,16 @@ export function SongScreen() {
   const kbTop = useRef(Infinity);
   const [visH, setVisH] = useState(0);
   const [kbPad, setKbPad] = useState(0);
+  const metaBox = useRef<React.ComponentRef<typeof View>>(null);
+  // Кнопки «Отмена / Сохранить» стоят под прокруткой и всегда над клавиатурой (как в шторке):
+  // если экран сам не ужался, панель получает снизу отступ на высоту клавиатуры.
+  const fitPanel = () => {
+    metaBox.current?.measureInWindow((_x: number, by: number, _w: number, bh: number) => {
+      if (!bh) return;
+      const pad = Math.max(0, Math.round(by + bh - kbTop.current));
+      setKbPad((p) => (Math.abs(p - pad) > 2 ? pad : p));
+    });
+  };
   const revealLyrics = () => {
     const sv = metaScroll.current; const inp = lyricsRef.current;
     if (!lyricsFocused.current || !sv || !inp) return;
@@ -287,9 +297,7 @@ export function SongScreen() {
       if (!sh) return;
       const bottom = Math.min(sy + sh, kbTop.current);
       const vis = bottom - sy;
-      const pad = Math.max(0, Math.round(sy + sh - bottom));
       setVisH((v) => (Math.abs(v - vis) > 2 ? vis : v));
-      setKbPad((p) => (Math.abs(p - pad) > 2 ? pad : p));
       inp.measureInWindow((_x: number, y: number, _w: number, h: number) => {
         if (!h) return;
         const below = y + h + 12 - bottom;  // низ поля ушёл под клавиатуру
@@ -304,15 +312,18 @@ export function SongScreen() {
   };
   const revealRef = useRef(revealLyrics);
   revealRef.current = revealLyrics;
+  const fitRef = useRef(fitPanel);
+  fitRef.current = fitPanel;
   useEffect(() => {
     const show = Keyboard.addListener('keyboardDidShow', (e) => {
       kbTop.current = e.endCoordinates.screenY;
-      setTimeout(() => revealRef.current(), 30);
+      fitRef.current();
+      setTimeout(() => revealRef.current(), 60);
     });
     const hide = Keyboard.addListener('keyboardWillHide', () => { kbTop.current = Infinity; setKbPad(0); setVisH(0); });
     return () => { show.remove(); hide.remove(); };
   }, []);
-  const lyricsMaxH = visH > 0 ? Math.max(120, visH - 56) : metaH > 0 ? Math.max(200, metaH - 24) : undefined;
+  const lyricsMaxH = visH > 0 ? Math.max(120, visH - 44) : metaH > 0 ? Math.max(200, metaH - 24) : undefined;
   const toggleMetaEdit = () => (metaEdit ? closeMetaEdit() : openMetaEdit());
   const openMetaEditRef = useRef(openMetaEdit);
   openMetaEditRef.current = openMetaEdit;
@@ -395,14 +406,18 @@ export function SongScreen() {
       ) : null}
 
       {metaEdit ? (
+        <View
+          ref={metaBox}
+          style={[styles.metaPanel, styles.metaFull, { backgroundColor: theme.hasImage ? 'rgba(0,0,0,0.5)' : theme.bg2, paddingBottom: kbPad }]}
+          onLayout={() => setTimeout(() => fitRef.current(), 30)}
+        >
         <ScrollView
           ref={metaScroll}
-          style={[styles.metaPanel, styles.metaFull, { backgroundColor: theme.hasImage ? 'rgba(0,0,0,0.5)' : theme.bg2 }]}
+          style={styles.flex}
           keyboardShouldPersistTaps="handled"
           onLayout={(e) => { setMetaH(e.nativeEvent.layout.height); setTimeout(() => revealRef.current(), 60); }}
           onScroll={(e) => { metaY.current = e.nativeEvent.contentOffset.y; }}
           scrollEventThrottle={16}
-          contentContainerStyle={kbPad ? { paddingBottom: kbPad } : undefined}
         >
           <Text style={styles.mepLbl}>Название</Text>
           <TextInput value={mTitle} onChangeText={setMTitle} style={[styles.mepInput, { backgroundColor: theme.bg3 }]} placeholder="Название песни" placeholderTextColor={C.text3} />
@@ -422,11 +437,12 @@ export function SongScreen() {
             onBlur={() => { lyricsFocused.current = false; }}
             onContentSizeChange={() => requestAnimationFrame(() => revealRef.current())}
           />
+        </ScrollView>
           <View style={styles.mepActions}>
             <Pressable style={[styles.mepCancel, { backgroundColor: theme.bg3 }]} onPress={closeMetaEdit}><Text style={styles.mepCancelTxt}>Отмена</Text></Pressable>
             <Pressable style={styles.mepSave} onPress={saveMetaEdit}><Text style={styles.mepSaveTxt}>Сохранить</Text></Pressable>
           </View>
-        </ScrollView>
+        </View>
       ) : null}
 
       {/* Текст песни */}
@@ -526,7 +542,7 @@ const styles = themed(() => StyleSheet.create({
   mepLbl: { color: C.text3, fontSize: 11, fontWeight: '600', letterSpacing: 0.5, textTransform: 'uppercase', marginBottom: 6 },
   mepInput: { borderRadius: 12, paddingHorizontal: 14, paddingVertical: 13, fontSize: 16, color: C.text, marginBottom: 12 },
   mepArea: { minHeight: 200, textAlignVertical: 'top', lineHeight: 26 },
-  mepActions: { flexDirection: 'row', gap: 10, marginBottom: 16 },
+  mepActions: { flexDirection: 'row', gap: 10, paddingTop: 8, paddingBottom: 10 },
   mepCancel: { flex: 1, padding: 13, borderRadius: 12, alignItems: 'center' },
   mepCancelTxt: { color: C.text2, fontSize: 15, fontWeight: '600' },
   mepSave: { flex: 2, padding: 13, borderRadius: 12, alignItems: 'center', backgroundColor: C.accent },
