@@ -20,7 +20,7 @@ import { toast } from '../ui/Toast';
 import { useFavWheel } from '../ui/FavWheel';
 import { SpeedDial } from '../ui/SpeedDial';
 import { PlayButton } from '../ui/PlayButton';
-import { Buttons, Field, Input, ScreenForm } from '../ui/common';
+import { Buttons, Field, Input, Sheet } from '../ui/common';
 
 const ZOOM_MIN = 1, ZOOM_MAX = 3;
 const PAD = 18; // отступ текста сверху
@@ -253,20 +253,21 @@ export function SongScreen() {
   const [mTitle, setMTitle] = useState('');
   const [mArtist, setMArtist] = useState('');
   const [mLyrics, setMLyrics] = useState('');
+  const [mKey, setMKey] = useState('');
   const openMetaEdit = () => {
     if (!song) return;
     setChordsEdit(false);
-    setMTitle(song.title); setMArtist(song.artist); setMLyrics(song.lyrics);
+    setMTitle(song.title); setMArtist(song.artist); setMKey(song.key || ''); setMLyrics(song.lyrics);
     setMetaEdit(true);
-    setBarHidden(true);
   };
-  const closeMetaEdit = () => { setMetaEdit(false); setBarHidden(false); };
+  const closeMetaEdit = () => { setMetaEdit(false); };
   const saveMetaEdit = () => {
     const title = mTitle.trim();
-    if (!title) { toast('Введите название'); return; }
-    patchSong({ title, artist: mArtist.trim(), lyrics: autoFormatLyrics(mLyrics) });
+    if (!title) { toast('Введите название!'); return; }
+    patchSong({ title, artist: mArtist.trim() || 'Неизвестен', key: mKey.trim(), lyrics: autoFormatLyrics(mLyrics) });
     closeMetaEdit();
-    toast('Сохранено');
+    // как в «Добавить песню»: уведомление по центру, после того как шторка уехала
+    setTimeout(() => toast('Сохранено: ' + title, 'center'), 350);
   };
   const toggleMetaEdit = () => (metaEdit ? closeMetaEdit() : openMetaEdit());
   const openMetaEditRef = useRef(openMetaEdit);
@@ -349,20 +350,10 @@ export function SongScreen() {
         </View>
       ) : null}
 
-      {metaEdit ? (
-        // «Версия 2» — устроена точно как шторка «Добавить песню» («версия 1»): те же поля и кнопки
-        <ScreenForm style={[styles.metaFull, { backgroundColor: theme.hasImage ? 'rgba(0,0,0,0.5)' : theme.bg2 }]}>
-          <Field label="Название"><Input value={mTitle} onChangeText={setMTitle} placeholder="Название песни" autoFocus /></Field>
-          <Field label="Исполнитель"><Input value={mArtist} onChangeText={setMArtist} placeholder="Исполнитель" /></Field>
-          <Field label="Текст песни"><Input value={mLyrics} onChangeText={setMLyrics} placeholder="Вставьте текст..." multiline /></Field>
-          <Buttons onCancel={closeMetaEdit} onSave={saveMetaEdit} />
-        </ScreenForm>
-      ) : null}
-
       {/* Текст песни */}
       <View
         ref={textBox}
-        style={[styles.flex, metaEdit ? styles.hidden : null]}
+        style={styles.flex}
         onLayout={() => textBox.current?.measureInWindow((_x, y) => { viewTop.current = y; })}
         onTouchStart={onPinchStart}
         onTouchMove={onPinchMove}
@@ -415,15 +406,25 @@ export function SongScreen() {
       </View>
 
       {/* Нижняя панель внутри песни — бегунок скорости суфлёра (новая песня — с нуля) */}
-      {/* В правке (текст, аккорды) бегунка и текста песни внизу нет */}
-      {!metaEdit && !chordsEdit ? (
+      {/* В правке аккордов бегунка нет; правка песни — шторка поверх, под ней всё стоит как было */}
+      {!chordsEdit ? (
         <View style={[styles.tabbar, { paddingBottom: insets.bottom, backgroundColor: C.tabbar }]}>
           <SpeedDial initial={Math.round(speedRef.current * 3)} onChange={onDial} onCommit={onDialCommit} />
         </View>
       ) : null}
       {/* Плавающая кнопка ▶/■ — где угодно на экране песни, размер меняется */}
-      {!metaEdit && !chordsEdit ? <PlayButton playing={running} onToggle={togglePlay} bottomGap={TAB_H + insets.bottom} /> : null}
+      {!chordsEdit ? <PlayButton playing={running} onToggle={togglePlay} bottomGap={TAB_H + insets.bottom} /> : null}
       {favWheel.layer}
+
+      {/* «Версия 2» — правка песни: та же шторка, что «Добавить песню» («версия 1»):
+          те же поля, кнопки, анимация появления, свайп вниз, подъём над клавиатурой */}
+      <Sheet visible={metaEdit} onClose={closeMetaEdit} title="Редактировать песню">
+        <Field label="Название *"><Input value={mTitle} onChangeText={setMTitle} placeholder="Название песни" autoFocus /></Field>
+        <Field label="Исполнитель"><Input value={mArtist} onChangeText={setMArtist} placeholder="Исполнитель" /></Field>
+        <Field label="Тональность / Аккорды"><Input value={mKey} onChangeText={setMKey} placeholder="Am, G, F#m... или Am-G-Em-C" autoCapitalize="none" autoCorrect={false} /></Field>
+        <Field label="Текст"><Input value={mLyrics} onChangeText={setMLyrics} placeholder={'[Куплет]\nAm    G\nТекст строки...'} multiline /></Field>
+        <Buttons onCancel={closeMetaEdit} onSave={saveMetaEdit} />
+      </Sheet>
     </KeyboardAvoidingView>
   );
 }
