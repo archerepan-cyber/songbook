@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  type GestureResponderEvent, KeyboardAvoidingView, Platform, type NativeScrollEvent, type NativeSyntheticEvent, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
+  type GestureResponderEvent, Keyboard, KeyboardAvoidingView, Platform, type NativeScrollEvent, type NativeSyntheticEvent, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { FadeIn, FadeOut, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -270,6 +270,49 @@ export function SongScreen() {
   const metaScroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const [metaH, setMetaH] = useState(0);
   const lyricsY = useRef(0);
+  // ── При печати текста поле всегда целиком видно над клавиатурой ──
+  // Меряем, где на экране форма, поле и верх клавиатуры, и подвигаем прокрутку формы.
+  // Поле не выше видимой части; снизу добавляем запас под клавиатуру, если экран сам не сжался.
+  const lyricsRef = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const lyricsFocused = useRef(false);
+  const metaY = useRef(0);
+  const kbTop = useRef(Infinity);
+  const [visH, setVisH] = useState(0);
+  const [kbPad, setKbPad] = useState(0);
+  const revealLyrics = () => {
+    const sv = metaScroll.current; const inp = lyricsRef.current;
+    if (!lyricsFocused.current || !sv || !inp) return;
+    const host: any = (sv as any).getNativeScrollRef?.() ?? sv;
+    host.measureInWindow((_sx: number, sy: number, _sw: number, sh: number) => {
+      if (!sh) return;
+      const bottom = Math.min(sy + sh, kbTop.current);
+      const vis = bottom - sy;
+      const pad = Math.max(0, Math.round(sy + sh - bottom));
+      setVisH((v) => (Math.abs(v - vis) > 2 ? vis : v));
+      setKbPad((p) => (Math.abs(p - pad) > 2 ? pad : p));
+      inp.measureInWindow((_x: number, y: number, _w: number, h: number) => {
+        if (!h) return;
+        const below = y + h + 12 - bottom;  // низ поля ушёл под клавиатуру
+        const above = sy - (y - 28);        // поле с подписью ушло вверх
+        let d = 0;
+        if (below > 0) d = below;
+        else if (above > 0) d = -above;
+        if (Math.abs(d) < 1) return;
+        sv.scrollTo({ y: Math.max(0, metaY.current + d), animated: true });
+      });
+    });
+  };
+  const revealRef = useRef(revealLyrics);
+  revealRef.current = revealLyrics;
+  useEffect(() => {
+    const show = Keyboard.addListener('keyboardDidShow', (e) => {
+      kbTop.current = e.endCoordinates.screenY;
+      setTimeout(() => revealRef.current(), 30);
+    });
+    const hide = Keyboard.addListener('keyboardWillHide', () => { kbTop.current = Infinity; setKbPad(0); setVisH(0); });
+    return () => { show.remove(); hide.remove(); };
+  }, []);
+  const lyricsMaxH = visH > 0 ? Math.max(120, visH - 56) : metaH > 0 ? Math.max(200, metaH - 24) : undefined;
   const toggleMetaEdit = () => (metaEdit ? closeMetaEdit() : openMetaEdit());
   const openMetaEditRef = useRef(openMetaEdit);
   openMetaEditRef.current = openMetaEdit;
@@ -356,7 +399,10 @@ export function SongScreen() {
           ref={metaScroll}
           style={[styles.metaPanel, styles.metaFull, { backgroundColor: theme.hasImage ? 'rgba(0,0,0,0.5)' : theme.bg2 }]}
           keyboardShouldPersistTaps="handled"
-          onLayout={(e) => setMetaH(e.nativeEvent.layout.height)}
+          onLayout={(e) => { setMetaH(e.nativeEvent.layout.height); setTimeout(() => revealRef.current(), 60); }}
+          onScroll={(e) => { metaY.current = e.nativeEvent.contentOffset.y; }}
+          scrollEventThrottle={16}
+          contentContainerStyle={kbPad ? { paddingBottom: kbPad } : undefined}
         >
           <Text style={styles.mepLbl}>Название</Text>
           <TextInput value={mTitle} onChangeText={setMTitle} style={[styles.mepInput, { backgroundColor: theme.bg3 }]} placeholder="Название песни" placeholderTextColor={C.text3} />
@@ -367,10 +413,14 @@ export function SongScreen() {
               и строка, которую печатаешь, не уходит под клавиатуру */}
           <TextInput
             value={mLyrics} onChangeText={setMLyrics} multiline
-            style={[styles.mepInput, styles.mepArea, { backgroundColor: theme.bg3 }, metaH > 0 ? { maxHeight: Math.max(200, metaH - 24) } : null]}
+            ref={lyricsRef}
+            style={[styles.mepInput, styles.mepArea, { backgroundColor: theme.bg3 },
+              lyricsMaxH ? { maxHeight: lyricsMaxH, minHeight: Math.min(200, lyricsMaxH) } : null]}
             placeholder="Вставьте текст..." placeholderTextColor={C.text3}
             onLayout={(e) => { lyricsY.current = e.nativeEvent.layout.y; }}
-            onFocus={() => setTimeout(() => metaScroll.current?.scrollTo({ y: Math.max(0, lyricsY.current - 12), animated: true }), 350)}
+            onFocus={() => { lyricsFocused.current = true; setTimeout(() => revealRef.current(), 350); }}
+            onBlur={() => { lyricsFocused.current = false; }}
+            onContentSizeChange={() => requestAnimationFrame(() => revealRef.current())}
           />
           <View style={styles.mepActions}>
             <Pressable style={[styles.mepCancel, { backgroundColor: theme.bg3 }]} onPress={closeMetaEdit}><Text style={styles.mepCancelTxt}>Отмена</Text></Pressable>
