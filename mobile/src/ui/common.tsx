@@ -110,7 +110,7 @@ export function SectionLabel({ children, style }: { children: ReactNode; style?:
 
 // Шторка сообщает большим полям ввода свою видимую высоту и умеет подвинуть прокрутку к полю,
 // чтобы печатаемая строка не уходила под кнопки и клавиатуру.
-type SheetCtx = { boxH: number; reveal: (node: React.ComponentRef<typeof TextInput>) => void; setActive: (fn: (() => void) | null) => void };
+type SheetCtx = { boxH: number; contentH: number; pinned: boolean; reveal: (node: React.ComponentRef<typeof TextInput>) => void; setActive: (fn: (() => void) | null) => void };
 const SheetScrollCtx = createContext<SheetCtx | null>(null);
 
 // ── Нижняя шторка (модальное окно) ──
@@ -138,6 +138,15 @@ export function Sheet({ visible, onClose, title, children, scroll = true }: {
   const [contentH, setContentH] = useState(0);
   const needScroll = scroll && contentH > boxH + 1;
 
+  // ── Клавиатура спряталась — шторка не падает вниз ──
+  // Пока клавиатура открыта, запоминаем, где верх шторки. Когда клавиатура уходит
+  // (например, тап мимо поля), шторка остаётся на том же месте и тянется до низа экрана,
+  // а большое поле текста растёт, чтобы весь текст было видно.
+  const { height: winH } = useWindowDimensions();
+  const [pinTop, setPinTop] = useState<number | null>(null);
+  useEffect(() => { if (!visible) setPinTop(null); }, [visible]);
+  const pinned = scroll && !kb && pinTop != null;
+
   // ── Поле, в котором печатают, всегда целиком видно ──
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const scrollY = useRef(0);
@@ -159,7 +168,11 @@ export function Sheet({ visible, onClose, title, children, scroll = true }: {
       });
     });
   };
-  const ctx: SheetCtx = { boxH, reveal, setActive: (fn) => { active.current = fn; } };
+  const ctx: SheetCtx = { boxH, contentH, pinned, reveal, setActive: (fn) => { active.current = fn; } };
+  useEffect(() => {
+    if (!kb && pinTop != null) scrollRef.current?.scrollTo({ y: 0, animated: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [kb]);
 
   useEffect(() => {
     if (visible) { closing.value = 0; dragY.value = 0; }
@@ -210,11 +223,17 @@ export function Sheet({ visible, onClose, title, children, scroll = true }: {
           </Animated.View>
           <GestureDetector gesture={sheetPan}>
             <Animated.View
-              onLayout={(e) => { sheetH.value = e.nativeEvent.layout.height; }}
+              onLayout={(e) => {
+                sheetH.value = e.nativeEvent.layout.height;
+                if (kb && scroll) {
+                  const y = e.nativeEvent.layout.y;
+                  setPinTop((p) => (p == null || y < p - 1 ? y : p));
+                }
+              }}
               style={[styles.sheet, {
                 backgroundColor: t.hasImage ? 'rgba(20,20,20,0.97)' : t.bg2,
                 paddingBottom: kb ? 10 : insets.bottom + 12,
-              }, sheetStyle]}
+              }, pinned ? { height: winH - (pinTop as number), maxHeight: '100%' } : null, sheetStyle]}
             >
               <GestureDetector gesture={headPan}>
                 <View>
@@ -226,7 +245,7 @@ export function Sheet({ visible, onClose, title, children, scroll = true }: {
                 ? (
                   <ScrollView
                     ref={scrollRef}
-                    style={styles.sheetBody}
+                    style={pinned ? styles.flex1 : styles.sheetBody}
                     keyboardShouldPersistTaps="handled"
                     scrollEnabled={needScroll || kb}
                     onLayout={(e) => {
@@ -280,12 +299,17 @@ export function Input(props: React.ComponentProps<typeof TextInput>) {
   const sheet = useContext(SheetScrollCtx);
   const ref = useRef<React.ComponentRef<typeof TextInput>>(null);
   const focused = useRef(false);
+  const [ownH, setOwnH] = useState(0);
   if (!props.multiline || !sheet) {
     return <TextInput placeholderTextColor={C.text3} {...props} style={[styles.fi, { backgroundColor: t.bg3 }, props.multiline && styles.fiMulti, props.style]} />;
   }
   // Большое поле в шторке: не выше видимой части шторки (иначе низ уходит под кнопки/клавиатуру),
   // дальше текст прокручивается внутри поля, а шторка сама подвигается, чтобы поле было целиком видно.
-  const maxH = sheet.boxH > 0 ? Math.max(90, Math.min(240, sheet.boxH - 46)) : 240;
+  // Клавиатура спряталась и шторка осталась на месте — поле занимает всё свободное место,
+  // чтобы весь текст было видно.
+  const maxH = sheet.pinned && sheet.contentH > 0 && ownH > 0
+    ? Math.max(90, Math.floor(ownH + sheet.boxH - sheet.contentH - 2))
+    : sheet.boxH > 0 ? Math.max(90, Math.min(240, sheet.boxH - 46)) : 240;
   const show = () => { if (focused.current && ref.current) sheet.reveal(ref.current); };
   return (
     <TextInput
@@ -295,6 +319,7 @@ export function Input(props: React.ComponentProps<typeof TextInput>) {
       onFocus={(e) => { focused.current = true; sheet.setActive(show); props.onFocus?.(e); setTimeout(show, 60); }}
       onBlur={(e) => { focused.current = false; sheet.setActive(null); props.onBlur?.(e); }}
       onContentSizeChange={(e) => { props.onContentSizeChange?.(e); requestAnimationFrame(show); }}
+      onLayout={(e) => { setOwnH(e.nativeEvent.layout.height); props.onLayout?.(e); }}
       style={[styles.fi, { backgroundColor: t.bg3 }, styles.fiMulti, { maxHeight: maxH, minHeight: Math.min(140, maxH) }, props.style]}
     />
   );
@@ -335,6 +360,7 @@ export const styles = themed(() => StyleSheet.create({
   sheet: { borderTopLeftRadius: 20, borderTopRightRadius: 20, maxHeight: '92%' },
   drag: { width: 36, height: 4, borderRadius: 2, backgroundColor: C.bg4, alignSelf: 'center', marginTop: 10, marginBottom: 16 },
   sheetBody: { flexShrink: 1 },
+  flex1: { flex: 1 },
   sheetFooter: { paddingTop: 4 },
   sheetTitle: { color: C.text, fontSize: 18, fontWeight: '700', paddingHorizontal: 20, paddingBottom: 16 },
 
