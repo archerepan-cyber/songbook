@@ -95,6 +95,7 @@ function SongFormSheet({ visible, playlistId }: { visible: boolean; playlistId?:
       <Field label="Название *"><Input value={title} onChangeText={setTitle} placeholder="Название песни" autoFocus /></Field>
       <Field label="Исполнитель"><Input value={artist} onChangeText={setArtist} placeholder="Исполнитель" /></Field>
       <Field label="Тональность / Аккорды"><Input value={key} onChangeText={setKey} placeholder="Am, G, F#m... или Am-G-Em-C" autoCapitalize="none" autoCorrect={false} /></Field>
+      <Field label="Текст"><Input value={lyrics} onChangeText={setLyrics} placeholder={'[Куплет]\nAm    G\nТекст строки...'} multiline /></Field>
       {!playlistId ? (
         <Field label="Плейлист">
           <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 8 }}>
@@ -103,7 +104,6 @@ function SongFormSheet({ visible, playlistId }: { visible: boolean; playlistId?:
           </ScrollView>
         </Field>
       ) : null}
-      <Field label="Текст"><Input value={lyrics} onChangeText={setLyrics} placeholder={'[Куплет]\nAm    G\nТекст строки...'} multiline /></Field>
       <Buttons onCancel={closeSheet} onSave={save} />
     </Sheet>
   );
