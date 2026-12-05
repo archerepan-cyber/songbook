@@ -1,6 +1,6 @@
 // Общие кусочки интерфейса: шапка, строка поиска, обложки, нижняя шторка, пустой список
 
-import { Children, isValidElement, useEffect, useState, type ReactNode } from 'react';
+import { Children, createContext, isValidElement, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { Extrapolation, interpolate, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -108,6 +108,11 @@ export function SectionLabel({ children, style }: { children: ReactNode; style?:
   return <View style={style}><Text style={styles.sectionLabel}>{children}</Text></View>;
 }
 
+// Шторка сообщает большим полям ввода свою видимую высоту и умеет подвинуть прокрутку к полю,
+// чтобы печатаемая строка не уходила под кнопки и клавиатуру.
+type SheetCtx = { boxH: number; reveal: (node: React.ComponentRef<typeof TextInput>) => void; setActive: (fn: (() => void) | null) => void };
+const SheetScrollCtx = createContext<SheetCtx | null>(null);
+
 // ── Нижняя шторка (модальное окно) ──
 // Кнопки «Отмена / Сохранить» вынимаются из прокрутки и всегда стоят внизу шторки,
 // чтобы клавиатура их не закрывала; поля над ними прокручиваются.
@@ -132,6 +137,29 @@ export function Sheet({ visible, onClose, title, children, scroll = true }: {
   const [boxH, setBoxH] = useState(0);
   const [contentH, setContentH] = useState(0);
   const needScroll = scroll && contentH > boxH + 1;
+
+  // ── Поле, в котором печатают, всегда целиком видно ──
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const scrollY = useRef(0);
+  const active = useRef<(() => void) | null>(null);
+  const reveal = (node: React.ComponentRef<typeof TextInput>) => {
+    const sv = scrollRef.current;
+    if (!sv || !node) return;
+    const host: any = (sv as any).getNativeScrollRef?.() ?? sv;
+    host.measureInWindow((_sx: number, sy: number, _sw: number, sh: number) => {
+      node.measureInWindow((_x, y, _w, h) => {
+        if (!sh || !h) return;
+        const below = y + h + 14 - (sy + sh); // насколько низ поля ушёл под кнопки
+        const above = sy - (y - 28);          // насколько поле (с подписью) ушло вверх
+        let d = 0;
+        if (below > 0) d = below;
+        else if (above > 0) d = -above;
+        if (Math.abs(d) < 1) return;
+        sv.scrollTo({ y: Math.max(0, scrollY.current + d), animated: true });
+      });
+    });
+  };
+  const ctx: SheetCtx = { boxH, reveal, setActive: (fn) => { active.current = fn; } };
 
   useEffect(() => {
     if (visible) { closing.value = 0; dragY.value = 0; }
@@ -197,17 +225,25 @@ export function Sheet({ visible, onClose, title, children, scroll = true }: {
               {scroll
                 ? (
                   <ScrollView
+                    ref={scrollRef}
                     style={styles.sheetBody}
                     keyboardShouldPersistTaps="handled"
                     scrollEnabled={needScroll || kb}
-                    onLayout={(e) => setBoxH(e.nativeEvent.layout.height)}
-                    onContentSizeChange={(_w, h) => setContentH(h)}
+                    onLayout={(e) => {
+                      setBoxH(e.nativeEvent.layout.height);
+                      // клавиатура открылась/закрылась — шторка сменила высоту: поле снова в кадр
+                      const fn = active.current;
+                      if (fn) setTimeout(fn, 60);
+                    }}
+                    onContentSizeChange={(_w, h) => { setContentH(h); const fn = active.current; if (fn) requestAnimationFrame(fn); }}
+                    onScroll={(e) => { scrollY.current = e.nativeEvent.contentOffset.y; }}
+                    scrollEventThrottle={16}
                     onScrollEndDrag={(e) => {
                       // длинный список: оттянул вниз от самого верха — закрыть
                       if (!kb && e.nativeEvent.contentOffset.y < -60) closeAnimated();
                     }}
                   >
-                    {body}
+                    <SheetScrollCtx.Provider value={ctx}>{body}</SheetScrollCtx.Provider>
                   </ScrollView>
                 )
                 : <View style={styles.sheetBody}>{body}</View>}
@@ -241,7 +277,27 @@ export function Field({ label, children }: { label: string; children: ReactNode 
 
 export function Input(props: React.ComponentProps<typeof TextInput>) {
   const t = useTheme();
-  return <TextInput placeholderTextColor={C.text3} {...props} style={[styles.fi, { backgroundColor: t.bg3 }, props.multiline && styles.fiMulti, props.style]} />;
+  const sheet = useContext(SheetScrollCtx);
+  const ref = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const focused = useRef(false);
+  if (!props.multiline || !sheet) {
+    return <TextInput placeholderTextColor={C.text3} {...props} style={[styles.fi, { backgroundColor: t.bg3 }, props.multiline && styles.fiMulti, props.style]} />;
+  }
+  // Большое поле в шторке: не выше видимой части шторки (иначе низ уходит под кнопки/клавиатуру),
+  // дальше текст прокручивается внутри поля, а шторка сама подвигается, чтобы поле было целиком видно.
+  const maxH = sheet.boxH > 0 ? Math.max(90, Math.min(240, sheet.boxH - 46)) : 240;
+  const show = () => { if (focused.current && ref.current) sheet.reveal(ref.current); };
+  return (
+    <TextInput
+      ref={ref}
+      placeholderTextColor={C.text3}
+      {...props}
+      onFocus={(e) => { focused.current = true; sheet.setActive(show); props.onFocus?.(e); setTimeout(show, 60); }}
+      onBlur={(e) => { focused.current = false; sheet.setActive(null); props.onBlur?.(e); }}
+      onContentSizeChange={(e) => { props.onContentSizeChange?.(e); requestAnimationFrame(show); }}
+      style={[styles.fi, { backgroundColor: t.bg3 }, styles.fiMulti, { maxHeight: maxH, minHeight: Math.min(140, maxH) }, props.style]}
+    />
+  );
 }
 
 export function Buttons({ onCancel, onSave, saveLabel = 'Сохранить', disabled }: {
