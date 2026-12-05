@@ -420,7 +420,7 @@ export function SongScreen() {
           scrollEventThrottle={16}
         >
           <Text style={styles.mepLbl}>Название</Text>
-          <TextInput value={mTitle} onChangeText={setMTitle} style={[styles.mepInput, { backgroundColor: theme.bg3 }]} placeholder="Название песни" placeholderTextColor={C.text3} />
+          <TextInput value={mTitle} onChangeText={setMTitle} style={[styles.mepInput, { backgroundColor: theme.bg3 }]} placeholder="Название песни" placeholderTextColor={C.text3} autoFocus />
           <Text style={styles.mepLbl}>Исполнитель</Text>
           <TextInput value={mArtist} onChangeText={setMArtist} style={[styles.mepInput, { backgroundColor: theme.bg3 }]} placeholder="Исполнитель" placeholderTextColor={C.text3} />
           <Text style={styles.mepLbl}>Текст песни</Text>
