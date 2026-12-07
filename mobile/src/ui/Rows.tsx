@@ -1,7 +1,7 @@
 // Строки списков: плейлист и песня
 
-import { useRef, type ReactNode } from 'react';
-import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Animated, Easing, Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 
@@ -21,8 +21,8 @@ const click = () => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch
  * песня — сжимается до 0,96 и подсвечивается, плейлист — сжимается до 0,97
  * и бледнеет. Удержание (меню, перетаскивание) — в ReorderList.
  */
-function PressRow({ kind, onPress, onLongPress, handle, children, big, side }: {
-  kind: 'song' | 'pl'; onPress: () => void; onLongPress: () => void; handle?: ReactNode; children: ReactNode;
+function PressRow({ kind, onPress, onLongPress, handle, children, big, side, info }: {
+  kind: 'song' | 'pl'; onPress: () => void; onLongPress: () => void; handle?: ReactNode; children: ReactNode; info?: ReactNode;
   big?: { cover: number; cols: number }; side?: ReactNode; // big — крупный ярлык (картинка, ярлыков в ряду)
 }) {
   const v = useRef(new Animated.Value(0)).current; // 0 — отпущено, 1 — нажато
@@ -51,6 +51,8 @@ function PressRow({ kind, onPress, onLongPress, handle, children, big, side }: {
         {handle}
         {side}
       </View>
+      {/* Текст под картинкой — своя зона: тап открывает, удержание — бегущая строка */}
+      {info}
     </View>
   );
   return (
@@ -77,12 +79,9 @@ export function PlaylistRow({ pl, count, onPress, onLongPress, onCopy, onDelete,
   const { cover } = useGrid(cols);
   if (size) return (
     <PressRow kind="pl" big={{ cover, cols }} onPress={onPress} onLongPress={onLongPress} handle={handle}
+      info={<MarqueeInfo width={cover} onPress={onPress} lines={[[pl.name, styles.plName], ...(desc ? [[desc, styles.sub]] as Line[] : [])]} />}
       side={<><DotBtn cols={cols} onPress={onCopy}><Feather name="copy" size={cols === 1 ? 19 : 16} color="#fff" /></DotBtn><BigDel cols={cols} onPress={onDelete} /></>}>
       <PlaylistCover pl={pl} size={cover} radius={14} />
-      <View style={[styles.bigInfo, { width: cover }]}>
-        <Text style={styles.plName} numberOfLines={1}>{pl.name}</Text>
-        {desc ? <Text style={styles.sub} numberOfLines={1}>{desc}</Text> : null}
-      </View>
     </PressRow>
   );
   return (
@@ -106,17 +105,15 @@ export function SongRow({ song, pl, fav, favColor, onPress, onLongPress, onDelet
   const cols = size === 2 ? 1 : 2;
   const { cover } = useGrid(cols);
   if (size) return (
-    <PressRow kind="song" big={{ cover, cols }} onPress={onPress} onLongPress={onLongPress} handle={handle} side={<BigDel cols={cols} onPress={onDelete} />}>
+    <PressRow kind="song" big={{ cover, cols }} onPress={onPress} onLongPress={onLongPress} handle={handle} side={<BigDel cols={cols} onPress={onDelete} />}
+      info={
+        <MarqueeInfo
+          width={cover} onPress={onPress}
+          left={<View style={styles.bigHeart}>{fav ? <Text style={[styles.songName, { color: favColor || C.text }]}>♥</Text> : null}</View>}
+          lines={[[song.title, styles.songName], ...(song.artist ? [[song.artist, [styles.sub, { marginTop: 2 }]]] as Line[] : [])]}
+        />
+      }>
       <SongCover song={song} pl={pl} size={cover} radius={14} />
-      <View style={[styles.bigInfo, { width: cover, flexDirection: 'row' }]}>
-        <View style={styles.bigHeart}>
-          {fav ? <Text style={[styles.songName, { color: favColor || C.text }]}>♥</Text> : null}
-        </View>
-        <View style={styles.info}>
-          <Text style={styles.songName} numberOfLines={1}>{song.title}</Text>
-          {song.artist ? <Text style={[styles.sub, { marginTop: 2 }]} numberOfLines={1}>{song.artist}</Text> : null}
-        </View>
-      </View>
     </PressRow>
   );
   return (
@@ -142,6 +139,68 @@ function DelBtn({ onPress }: { onPress: () => void }) {
   return (
     <Pressable hitSlop={6} onPress={guard(onPress)} style={({ pressed }) => [styles.delBtn, { opacity: pressed ? 1 : 0.75, transform: [{ scale: pressed ? 1.15 : 1 }] }]}>
       <Text style={styles.delTxt}>🗑</Text>
+    </Pressable>
+  );
+}
+
+type Line = [string, StyleProp<TextStyle>];
+const MQ_SPEED = 35;   // бегущая строка: пикселей в секунду
+const MQ_GAP = 18;     // запас справа, чтобы конец текста не прилипал к краю
+
+/**
+ * Название и подпись под картинкой крупного ярлыка.
+ * Тап — открыть. Удержание — бегущая строка: каждая строка, которая не влезла,
+ * медленно едет влево до своего конца, стоит и начинает сначала, пока палец держит.
+ * Отпустил — текст снова на месте, с «…».
+ */
+function MarqueeInfo({ width, lines, left, onPress }: { width: number; lines: Line[]; left?: ReactNode; onPress: () => void }) {
+  const [run, setRun] = useState(false);
+  const xs = useRef([new Animated.Value(0), new Animated.Value(0)]).current;
+  const ws = useRef<number[]>([]);
+  const anim = useRef<Animated.CompositeAnimation | null>(null);
+  const boxW = width - (left ? 18 : 0);
+
+  const stop = () => { anim.current?.stop(); anim.current = null; xs.forEach((x) => x.setValue(0)); setRun(false); };
+  useEffect(() => () => { anim.current?.stop(); }, []);
+
+  // Все строки измерены — запускаем те, что не влезли
+  const measured = (i: number, w: number) => {
+    ws.current[i] = w;
+    if (anim.current || lines.some((_, k) => ws.current[k] == null)) return;
+    const loops = lines.map((_, k) => {
+      const over = ws.current[k] - boxW;
+      if (over <= 0) return null;
+      const dist = over + MQ_GAP;
+      return Animated.loop(Animated.sequence([
+        Animated.delay(250),
+        Animated.timing(xs[k], { toValue: -dist, duration: (dist / MQ_SPEED) * 1000, easing: Easing.linear, useNativeDriver: true }),
+        Animated.delay(900),
+        Animated.timing(xs[k], { toValue: 0, duration: 0, useNativeDriver: true }),
+      ]));
+    }).filter(Boolean) as Animated.CompositeAnimation[];
+    if (!loops.length) return;
+    anim.current = Animated.parallel(loops);
+    anim.current.start();
+  };
+
+  return (
+    <Pressable
+      onPress={guard(() => { click(); onPress(); })}
+      onLongPress={() => { ws.current = []; setRun(true); }}
+      delayLongPress={300}
+      onPressOut={() => { if (run || anim.current) stop(); }}
+      style={[styles.bigInfo, { width, flexDirection: 'row' }]}
+    >
+      {left}
+      <View style={{ width: boxW, overflow: 'hidden' }}>
+        {lines.map(([text, st], i) => run ? (
+          <Animated.View key={i} style={{ flexDirection: 'row', width: 4000, transform: [{ translateX: xs[i] }] }}>
+            <Text style={st} onLayout={(e) => measured(i, e.nativeEvent.layout.width)}>{text}</Text>
+          </Animated.View>
+        ) : (
+          <Text key={i} style={st} numberOfLines={1}>{text}</Text>
+        ))}
+      </View>
     </Pressable>
   );
 }
