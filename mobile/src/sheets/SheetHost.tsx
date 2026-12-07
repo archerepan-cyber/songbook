@@ -10,7 +10,8 @@ import {
 } from '../store/store';
 import { openSong } from '../nav/nav';
 import { autoFormatLyrics } from '../utils/lyrics';
-import { PICK_FAST, pickedImageUri } from '../utils/pickedImage';
+import { PICK_FAST, isGifAsset, pickedImageUri } from '../utils/pickedImage';
+import { CropModal, type CropRect } from '../ui/CropModal';
 import { Buttons, Field, Input, PlaylistCover, Sheet } from '../ui/common';
 import { C, useTheme, themed } from '../ui/theme';
 import { toast } from '../ui/Toast';
@@ -146,15 +147,22 @@ function PlaylistFormSheet({ visible, editId, onCreated }: {
   }, [visible, editId]);
 
   const [busy, setBusy] = useState(false);
+  const [asset, setAsset] = useState<ImagePicker.ImagePickerAsset | null>(null);
+  // Галерея — быстрым окном (без allowsEditing: с ним iOS открывает старое медленное);
+  // обрезка — своя рамка CropModal. GIF не режем — анимация сохраняется.
   const pick = async () => {
     if (busy) return;
     Keyboard.dismiss();
-    // Квадратная рамка iOS — обрезку выбираешь сам. Без base64 и пережатия она отдаёт фото быстро.
-    const res = await ImagePicker.launchImageLibraryAsync({ ...PICK_FAST, allowsEditing: true, aspect: [1, 1] });
-    if (res.canceled || !res.assets?.[0]) return;
+    const res = await ImagePicker.launchImageLibraryAsync(PICK_FAST);
+    const a = res.assets?.[0];
+    if (res.canceled || !a) return;
+    if (isGifAsset(a) || !a.width || !a.height) { await finishPick(a); return; }
+    setAsset(a);
+  };
+  const finishPick = async (a: ImagePicker.ImagePickerAsset, crop?: CropRect) => {
     setBusy(true);
     try {
-      const uri = await pickedImageUri(res.assets[0], 600, true);
+      const uri = await pickedImageUri(a, 600, true, crop);
       if (uri) setImg(uri);
     } finally {
       setBusy(false);
@@ -186,6 +194,11 @@ function PlaylistFormSheet({ visible, editId, onCreated }: {
           {busy ? <ActivityIndicator color={C.accent} /> : <Text style={styles.imgBtnTxt}>📷 Выбрать фото из галереи</Text>}
         </Pressable>
       </Field>
+      <CropModal
+        src={asset ? { uri: asset.uri, width: asset.width, height: asset.height } : null}
+        onCancel={() => setAsset(null)}
+        onDone={(r) => { const a = asset; setAsset(null); if (a) finishPick(a, r); }}
+      />
       <Buttons onCancel={closeSheet} onSave={save} />
     </Sheet>
   );

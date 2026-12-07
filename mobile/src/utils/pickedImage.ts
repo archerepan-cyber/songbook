@@ -7,6 +7,8 @@ function isGif(a: ImagePickerAsset): boolean {
   return /\.gif$/i.test(a.fileName || '') || /\.gif(\?|$)/i.test(a.uri || '');
 }
 
+export const isGifAsset = isGif;
+
 /** Читает файл как base64 (fetch + FileReader — без лишних библиотек). */
 async function fileBase64(uri: string): Promise<string> {
   const blob = await (await fetch(uri)).blob();
@@ -26,7 +28,10 @@ async function fileBase64(uri: string): Promise<string> {
  * а здесь он уменьшается до maxSide по длинной стороне и сжимается в JPEG.
  * GIF берём из самого файла, как сайт: анимация сохраняется.
  */
-export async function pickedImageUri(a: ImagePickerAsset, maxSide = 600, square = false): Promise<string | null> {
+export async function pickedImageUri(
+  a: ImagePickerAsset, maxSide = 600, square = false,
+  crop?: { originX: number; originY: number; width: number; height: number },
+): Promise<string | null> {
   if (isGif(a)) {
     try {
       const b64 = await fileBase64(a.uri);
@@ -37,7 +42,11 @@ export async function pickedImageUri(a: ImagePickerAsset, maxSide = 600, square 
     const w = a.width || 0, h = a.height || 0;
     const ctx = ImageManipulator.manipulate(a.uri);
     // Обложка — квадрат из середины фото (вместо экрана обрезки iOS, который долго думает)
-    if (square && w && h && w !== h) {
+    if (crop) {
+      // Квадрат, выбранный в своей рамке (CropModal)
+      ctx.crop(crop);
+      if (crop.width > maxSide) ctx.resize({ width: maxSide, height: maxSide });
+    } else if (square && w && h && w !== h) {
       const side = Math.min(w, h);
       ctx.crop({ originX: Math.floor((w - side) / 2), originY: Math.floor((h - side) / 2), width: side, height: side });
       if (side > maxSide) ctx.resize({ width: maxSide, height: maxSide });
