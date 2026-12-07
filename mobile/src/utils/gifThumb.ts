@@ -1,11 +1,8 @@
-// Маленькая копия GIF-обложки для строк песен: обрезанная по рамке, с той же
-// анимацией (~192 px). Исходный GIF в каждой строке распаковывался целиком — при листании
-// кончалась память и iOS закрывала приложение. Всё на чистом JS (gifuct-js + gifenc).
+// Маленькая копия GIF-обложки для строк песен: весь GIF, ~320 px, с той же анимацией.
+// Исходный GIF в каждой строке распаковывался целиком — при листании кончалась память и iOS закрывала приложение. Всё на чистом JS (gifuct-js + gifenc).
 
 import { decompressFrame, parseGIF } from 'gifuct-js';
 import { GIFEncoder, applyPalette, quantize } from 'gifenc';
-
-import type { ImgCrop } from '../types';
 
 const MAX_FRAMES = 60;
 
@@ -26,31 +23,28 @@ function bytesToB64(bytes: Uint8Array): string {
   return btoa(s);
 }
 
-/** Метка рамки, по которой сделаны копии (Playlist.imgCopiesKey). */
-export const copiesKey = (crop?: ImgCrop) => JSON.stringify(crop || null);
+/** Метка GIF, по которому сделаны копии (Playlist.imgCopiesKey): другой GIF — переделать. */
+export const copiesKey = (img: string) => `${img.length}:${img.slice(-48)}`;
 
 /**
- * Маленькая копия с анимацией (anim) и неподвижный первый кадр (still), обе обрезаны по рамке.
- * dataUri — data:image/gif;base64,…; crop — рамка в долях (нет — квадрат из середины).
- * Не получилось — пустые строки.
+ * Маленькая копия всего GIF с анимацией (anim) и неподвижный первый кадр (still), без обрезки:
+ * обрезку песни показывают «через окошко» (CoverImage с рамкой) — смена рамки видна сразу.
+ * dataUri — data:image/gif;base64,…; side — длинная сторона копии. Не получилось — пустые строки.
  */
-export async function gifCopies(dataUri: string, crop?: ImgCrop, side = 192): Promise<{ anim: string; still: string }> {
+export async function gifCopies(dataUri: string, side = 320): Promise<{ anim: string; still: string; w: number; h: number }> {
   let still = '';
   try {
     const i = dataUri.indexOf(',');
-    if (i < 0) return { anim: '', still: '' };
+    if (i < 0) return { anim: '', still: '', w: 0, h: 0 };
     const gif = parseGIF(b64ToBytes(dataUri.slice(i + 1)).buffer as ArrayBuffer);
     // Кадры распаковываем по одному, с передышками — экран не подвисает
     const raw = gif.frames.filter((f) => 'image' in f && f.image);
-    if (!raw.length) return { anim: '', still: '' };
+    if (!raw.length) return { anim: '', still: '', w: 0, h: 0 };
     const frames = { length: raw.length };
     const W = gif.lsd.width, H = gif.lsd.height;
 
-    // Рамка в пикселях исходника
-    let cx: number, cy: number, cs: number;
-    if (crop && crop.w > 0) { cx = crop.x * W; cy = crop.y * H; cs = Math.min(crop.w * W, crop.h * H); }
-    else { cs = Math.min(W, H); cx = (W - cs) / 2; cy = (H - cs) / 2; }
-    const out = Math.max(16, Math.min(side, Math.round(cs)));
+    const k = Math.min(1, side / Math.max(W, H));
+    const OW = Math.max(1, Math.round(W * k)), OH = Math.max(1, Math.round(H * k));
 
     // Кадры прореживаем, если их слишком много (задержки складываем)
     const step = Math.ceil(frames.length / MAX_FRAMES);
@@ -59,12 +53,12 @@ export async function gifCopies(dataUri: string, crop?: ImgCrop, side = 192): Pr
     const enc = GIFEncoder();
     let pendingDelay = 0;
     // Индексы пикселей исходника для каждой точки маленькой картинки (ближайший сосед)
-    const map = new Int32Array(out * out);
-    for (let y = 0; y < out; y++) {
-      const sy = Math.min(H - 1, Math.max(0, Math.floor(cy + ((y + 0.5) * cs) / out)));
-      for (let x = 0; x < out; x++) {
-        const sx = Math.min(W - 1, Math.max(0, Math.floor(cx + ((x + 0.5) * cs) / out)));
-        map[y * out + x] = (sy * W + sx) * 4;
+    const map = new Int32Array(OW * OH);
+    for (let y = 0; y < OH; y++) {
+      const sy = Math.min(H - 1, Math.floor(((y + 0.5) * H) / OH));
+      for (let x = 0; x < OW; x++) {
+        const sx = Math.min(W - 1, Math.floor(((x + 0.5) * W) / OW));
+        map[y * OW + x] = (sy * W + sx) * 4;
       }
     }
 
@@ -89,24 +83,24 @@ export async function gifCopies(dataUri: string, crop?: ImgCrop, side = 192): Pr
       }
       pendingDelay += fr.delay || 100;
       if (f % step === 0 || f === frames.length - 1) {
-        const rgba = new Uint8Array(out * out * 4);
-        for (let k = 0; k < out * out; k++) {
-          const s = map[k];
+        const rgba = new Uint8Array(OW * OH * 4);
+        for (let q = 0; q < OW * OH; q++) {
+          const s = map[q];
           const a = canvas[s + 3];
-          rgba[k * 4] = a ? canvas[s] : 0;
-          rgba[k * 4 + 1] = a ? canvas[s + 1] : 0;
-          rgba[k * 4 + 2] = a ? canvas[s + 2] : 0;
-          rgba[k * 4 + 3] = 255;
+          rgba[q * 4] = a ? canvas[s] : 0;
+          rgba[q * 4 + 1] = a ? canvas[s + 1] : 0;
+          rgba[q * 4 + 2] = a ? canvas[s + 2] : 0;
+          rgba[q * 4 + 3] = 255;
         }
         const palette = quantize(rgba, 256);
         const idx = applyPalette(rgba, palette);
         if (!still) {
           const one = GIFEncoder();
-          one.writeFrame(idx, out, out, { palette });
+          one.writeFrame(idx, OW, OH, { palette });
           one.finish();
           still = `data:image/gif;base64,${bytesToB64(one.bytes())}`;
         }
-        enc.writeFrame(idx, out, out, { palette, delay: pendingDelay });
+        enc.writeFrame(idx, OW, OH, { palette, delay: pendingDelay });
         pendingDelay = 0;
       }
       // Что сделать с кадром после показа
@@ -123,8 +117,8 @@ export async function gifCopies(dataUri: string, crop?: ImgCrop, side = 192): Pr
       } else if (saved) canvas.set(saved);
     }
     enc.finish();
-    return { anim: `data:image/gif;base64,${bytesToB64(enc.bytes())}`, still };
+    return { anim: `data:image/gif;base64,${bytesToB64(enc.bytes())}`, still, w: W, h: H };
   } catch {
-    return { anim: '', still: '' };
+    return { anim: '', still: '', w: 0, h: 0 };
   }
 }

@@ -12,7 +12,7 @@ import { C, themed } from './theme';
 import { guard, onSwipeStart } from '../nav/swipe';
 import { useIsScreen, type Screen } from '../nav/nav';
 import { useReorderScroll } from './ReorderScroll';
-import { PlaylistCover, SongCover } from './common';
+import { CoverImage, PlaylistCover, SongCover } from './common';
 import { dotSize, dotStyle, useGrid, useNear } from './ReorderGrid';
 
 /** Лёгкий щелчок на каждый тап по строке */
@@ -181,7 +181,7 @@ const LiveSongCover = memo(function LiveSongCover({ song, pl, size, radius }: { 
       <SongCover song={song} pl={pl} size={size} radius={radius} />
       {near && active ? (
         <View style={StyleSheet.absoluteFill} pointerEvents="none">
-          <Image source={{ uri: pl.imgThumb }} style={{ width: size, height: size, borderRadius: radius }} />
+          <CoverImage uri={pl.imgThumb!} crop={pl.imgCrop} size={size} radius={radius} />
         </View>
       ) : null}
     </View>

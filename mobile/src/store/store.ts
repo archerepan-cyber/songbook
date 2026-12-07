@@ -63,10 +63,13 @@ function set(next: Partial<AppState>, quiet = false) {
 }
 
 /**
- * Обложки-GIF: маленькие копии для песен (анимация и неподвижный кадр) по текущей рамке.
+ * Обложки-GIF: маленькие копии всего GIF для песен (анимация и неподвижный кадр); рамку
+ * песни показывают «через окошко», поэтому смена рамки копий не трогает.
  * В фоне, по одной обложке; зовётся после запуска и после сохранения плейлиста.
- * Копии устарели (другая рамка или новый GIF) — переделываются.
+ * Копии от другого GIF (или старые, обрезанные) — переделываются.
  */
+const centerSquare = (w: number, h: number) =>
+  (w > h ? { x: (1 - h / w) / 2, y: 0, w: h / w, h: 1 } : { x: 0, y: (1 - w / h) / 2, w: 1, h: w / h });
 let copiesRun: Promise<void> | null = null;
 let copiesAgain = false;
 export function refreshGifCopies() {
@@ -81,12 +84,14 @@ async function makeGifStills() {
     const pl = state.playlists.find((p) => p.id === pl0.id);
     if (!pl) continue;
     if (!pl.img.startsWith('data:image/gif')) continue;
-    const key = copiesKey(pl.imgCrop);
+    const key = copiesKey(pl.img);
     if (pl.imgThumb && pl.imgStill && pl.imgCopiesKey === key) continue;
-    const c = await gifCopies(pl.img, pl.imgCrop);
+    const c = await gifCopies(pl.img);
     const now = state.playlists.find((p) => p.id === pl.id);
-    if (!now || now.img !== pl.img || copiesKey(now.imgCrop) !== key) continue; // пока делали — обложку сменили
-    if (c.anim && c.still) set({ playlists: state.playlists.map((p) => (p.id === pl.id ? { ...p, imgThumb: c.anim, imgStill: c.still, imgCopiesKey: key } : p)) });
+    if (!now || now.img !== pl.img) continue; // пока делали — обложку сменили
+    // Рамки нет (GIF выбран до обрезки) — квадрат из середины, иначе копия растянулась бы в квадрат
+    const crop = now.imgCrop || (c.w && c.h && c.w !== c.h ? centerSquare(c.w, c.h) : undefined);
+    if (c.anim && c.still) set({ playlists: state.playlists.map((p) => (p.id === pl.id ? { ...p, imgThumb: c.anim, imgStill: c.still, imgCopiesKey: key, ...(crop ? { imgCrop: crop } : {}) } : p)) });
   }
 }
 

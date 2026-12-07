@@ -12,6 +12,7 @@ import { openSong } from '../nav/nav';
 import { autoFormatLyrics } from '../utils/lyrics';
 import { PICK_FAST, isGifAsset, pickedImageUri } from '../utils/pickedImage';
 import { CropModal, type CropRect, type CropSrc } from '../ui/CropModal';
+import { copiesKey, gifCopies } from '../utils/gifThumb';
 import type { ImgCrop } from '../types';
 import { Buttons, CoverImage, Field, Input, PlaylistCover, Sheet } from '../ui/common';
 import { C, useTheme, themed } from '../ui/theme';
@@ -143,6 +144,7 @@ function PlaylistFormSheet({ visible, editId, onCreated }: {
   const [imgCrop, setImgCrop] = useState<ImgCrop | undefined>(undefined);
   const [imgStill, setImgStill] = useState<string | undefined>(undefined);
   const [imgThumb, setImgThumb] = useState<string | undefined>(undefined);
+  const imgRef = useRef('');
 
   useEffect(() => {
     if (!visible) return;
@@ -190,9 +192,15 @@ function PlaylistFormSheet({ visible, editId, onCreated }: {
         : undefined;
       setImg(uri);
       setImgCrop(c);
-      // Копии GIF для песен сделаются в фоне после «Сохранить»; старые от прежней обложки — не нужны
+      // Копии GIF для песен — сразу в фоне (обычно готовы раньше, чем нажмёшь «Сохранить»;
+      // не успели — доделаются после сохранения). Старые от прежней обложки не нужны.
       setImgStill(undefined);
       setImgThumb(undefined);
+      imgRef.current = uri;
+      if (gif) gifCopies(uri).then((cp) => {
+        if (imgRef.current !== uri || !cp.anim || !cp.still) return;
+        setImgThumb(cp.anim); setImgStill(cp.still);
+      });
     } finally {
       setBusy(false);
     }
@@ -201,7 +209,7 @@ function PlaylistFormSheet({ visible, editId, onCreated }: {
   const save = () => {
     if (busy) return;
     // Копии GIF: если рамка та же, что у готовых копий, — оставляем; иначе переделаются в фоне
-    const copies = imgThumb && imgStill ? { imgThumb, imgStill, imgCopiesKey: getPlaylist(editId)?.img === img ? getPlaylist(editId)?.imgCopiesKey : undefined } : { imgThumb: undefined, imgStill: undefined, imgCopiesKey: undefined };
+    const copies = imgThumb && imgStill ? { imgThumb, imgStill, imgCopiesKey: copiesKey(img) } : { imgThumb: undefined, imgStill: undefined, imgCopiesKey: undefined };
     const n = name.trim();
     if (!n) { toast('Введите название!'); return; }
     if (editId) {
@@ -210,7 +218,7 @@ function PlaylistFormSheet({ visible, editId, onCreated }: {
       toast('Плейлист обновлён');
       setTimeout(refreshGifCopies, 600); // копии обложки-GIF для песен — когда шторка уехала
     } else {
-      const pl = addPlaylist({ name: n, desc: desc.trim(), img, imgCrop });
+      const pl = addPlaylist({ name: n, desc: desc.trim(), img, imgCrop, ...copies });
       closeSheet();
       toast('Плейлист создан: ' + n);
       setTimeout(refreshGifCopies, 600);

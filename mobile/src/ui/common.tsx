@@ -96,7 +96,7 @@ export function CoverImage({ uri, crop, size, radius }: { uri: string; crop?: Im
 export const PlaylistCover = memo(PlaylistCoverImpl);
 function PlaylistCoverImpl({ pl, size = 62, radius = 10 }: { pl: Playlist; size?: number; radius?: number }) {
   // Мелкая обложка GIF — маленькая копия (меньше памяти); крупный ярлык — исходник
-  if (pl.imgThumb && size <= 140) return <Image source={{ uri: pl.imgThumb }} style={{ width: size, height: size, borderRadius: radius }} />;
+  if (pl.imgThumb && size <= 140) return <CoverImage uri={pl.imgThumb} crop={pl.imgCrop} size={size} radius={radius} />;
   if (pl.img) return <CoverImage uri={pl.img} crop={pl.imgCrop} size={size} radius={radius} />;
   return (
     <View style={[styles.cover, { width: size, height: size, borderRadius: radius, backgroundColor: pl.color }]}>
@@ -110,7 +110,7 @@ export const SongCover = memo(SongCoverImpl);
 function SongCoverImpl({ song, pl, size = 52, radius = 10 }: { song: Song; pl?: Playlist; size?: number; radius?: number }) {
   if (song.cover) return <Image source={{ uri: song.cover }} style={{ width: size, height: size, borderRadius: radius }} />;
   // У GIF-обложки песни показывают неподвижный кадр — иначе список тормозит
-  if (pl?.imgStill) return <Image source={{ uri: pl.imgStill }} style={{ width: size, height: size, borderRadius: radius }} />;
+  if (pl?.imgStill) return <CoverImage uri={pl.imgStill} crop={pl.imgCrop} size={size} radius={radius} />;
   // GIF без готовых копий (ещё делаются после запуска) — не исходник: он в каждой строке съедает память
   if (pl?.img && !pl.img.startsWith('data:image/gif')) return <CoverImage uri={pl.img} crop={pl.imgCrop} size={size} radius={radius} />;
   return (
