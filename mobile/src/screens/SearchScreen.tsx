@@ -8,7 +8,7 @@ import { Ionicons } from '@expo/vector-icons';
 
 import type { FoundSong } from '../types';
 import { addSong, clearHistory, pushHistory, removeHistory, useAppState } from '../store/store';
-import { openPreview } from '../nav/nav';
+import { openPreview, openSong } from '../nav/nav';
 import { openSheet } from '../sheets/sheets';
 import { findCover, findLyrics } from '../services/api';
 import { Header, PlaylistCover, SearchBar } from '../ui/common';
@@ -69,7 +69,7 @@ export function SearchScreen() {
     setFound(null);
     setQ('');
     setStatus({ kind: 'idle' });
-    toast('Добавлено: ' + song.title, 'center');
+    toast('Добавлено: ' + song.title, 'center', () => openSong(song.id));
   };
 
   /** Закрыть найденную песню, ничего не добавляя, — назад к поиску и истории. */

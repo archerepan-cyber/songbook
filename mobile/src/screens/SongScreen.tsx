@@ -273,22 +273,6 @@ export function SongScreen() {
   };
   const toggleMetaEdit = () => (metaEdit ? closeMetaEdit() : openMetaEdit());
 
-  /** Встроенный поиск из правки (как в «Добавить песню»): шторка уезжает, открывается
-   *  браузер; вернулись — шторка снова, с найденным, если нажали «Забрать в песню». */
-  const findOnlineFromEdit = () => {
-    const d = { title: mTitle, artist: mArtist, key: mKey, lyrics: mLyrics };
-    const back = () => setTimeout(() => setMetaEdit(true), 350);
-    setMetaEdit(false);
-    setTimeout(() => openWeb({
-      query: songQuery(mTitle, mArtist),
-      onTake: (t) => {
-        const x = mergeTaken(d, t);
-        setMTitle(x.title); setMArtist(x.artist); setMKey(x.key); setMLyrics(x.lyrics);
-        back();
-      },
-      onClose: back,
-    }), 350);
-  };
   /** Песня без текста (например, из «Загрузить список»): найти и сразу сохранить. */
   const findOnlineDirect = () => {
     if (!song) return;
@@ -457,7 +441,6 @@ export function SongScreen() {
         <Field label="Исполнитель"><Input value={mArtist} onChangeText={setMArtist} placeholder="Исполнитель" /></Field>
         <Field label="Тональность / Аккорды"><Input value={mKey} onChangeText={setMKey} placeholder="Am, G, F#m... или Am-G-Em-C" autoCapitalize="none" autoCorrect={false} /></Field>
         <Field label="Текст"><Input value={mLyrics} onChangeText={setMLyrics} placeholder={'[Куплет]\nAm    G\nТекст строки...'} multiline /></Field>
-        <WebFindButton onPress={findOnlineFromEdit} />
         <Buttons onCancel={closeMetaEdit} onSave={saveMetaEdit} />
       </Sheet>
     </KeyboardAvoidingView>

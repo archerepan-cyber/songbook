@@ -348,17 +348,22 @@ export function Input(props: React.ComponentProps<typeof TextInput>) {
   );
 }
 
-export function Buttons({ onCancel, onSave, saveLabel = 'Сохранить', disabled }: {
-  onCancel: () => void; onSave: () => void; saveLabel?: string; disabled?: boolean;
+/** above — то, что стоит прямо над кнопками и, как они, всегда видно (не прокручивается,
+ *  не уходит под клавиатуру): например, выбор плейлиста в «Добавить песню». */
+export function Buttons({ onCancel, onSave, saveLabel = 'Сохранить', disabled, above }: {
+  onCancel: () => void; onSave: () => void; saveLabel?: string; disabled?: boolean; above?: ReactNode;
 }) {
   const t = useTheme();
   return (
+    <>
+    {above}
     <View style={styles.actions}>
       <Pressable style={[styles.btnC, { backgroundColor: t.bg3 }]} onPress={onCancel}><Text style={styles.btnCTxt}>Отмена</Text></Pressable>
       <Pressable style={({ pressed }) => [styles.btnS, (pressed || disabled) && { opacity: 0.6 }]} onPress={onSave} disabled={disabled}>
         <Text style={styles.btnSTxt}>{saveLabel}</Text>
       </Pressable>
     </View>
+    </>
   );
 }
 

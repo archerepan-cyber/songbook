@@ -14,9 +14,8 @@ import { pickedImageUri } from '../utils/pickedImage';
 import { Buttons, Field, Input, PlaylistCover, Sheet } from '../ui/common';
 import { C, useTheme, themed } from '../ui/theme';
 import { toast } from '../ui/Toast';
-import { closeSheet, openSheet, switchSheet, useSheet, type SongDraft } from './sheets';
-import { openWeb, openWebQueue, songQuery, WebFindButton } from '../ui/WebSearch';
-import { mergeTaken } from '../utils/chordImport';
+import { closeSheet, switchSheet, useSheet, type SongDraft } from './sheets';
+import { openWebQueue } from '../ui/WebSearch';
 import { pendingEdit } from '../screens/SongScreen';
 import { confirmDeleteSong } from '../ui/actions';
 import { ColorRoleSheet } from './ColorRoleSheet';
@@ -88,22 +87,15 @@ function SongFormSheet({ visible, playlistId, draft }: { visible: boolean; playl
     setPlId(draft ? draft.plId : playlistId || '');
   }, [visible, playlistId, draft]);
 
-  /** Встроенный поиск: шторка уезжает, открывается браузер; вернулись — шторка снова
-   *  с теми же полями (и с найденным, если нажали «Забрать в песню»). */
-  const findOnline = () => {
-    const d: SongDraft = { title, artist, key, lyrics, plId };
-    const back = (x: SongDraft) => setTimeout(() => openSheet({ kind: 'songForm', playlistId, draft: x }), 350);
-    closeSheet();
-    setTimeout(() => openWeb({ query: songQuery(title, artist), onTake: (t) => back(mergeTaken(d, t)), onClose: () => back(d) }), 350);
-  };
 
   const save = () => {
     const name = title.trim();
     if (!name) { toast('Введите название!'); return; }
     // Обложка не сохраняется — песня показывает обложку плейлиста
-    addSong({ title: name, artist: artist.trim() || 'Неизвестен', key: key.trim(), lyrics: autoFormatLyrics(lyrics) }, plId);
+    const song = addSong({ title: name, artist: artist.trim() || 'Неизвестен', key: key.trim(), lyrics: autoFormatLyrics(lyrics) }, plId);
     closeSheet();
-    toastAfterClose('Добавлено: ' + name);
+    // Нажать на уведомление — открыть песню
+    setTimeout(() => toast('Добавлено: ' + name, 'center', () => openSong(song.id)), 350);
   };
 
   return (
@@ -112,16 +104,20 @@ function SongFormSheet({ visible, playlistId, draft }: { visible: boolean; playl
       <Field label="Исполнитель"><Input value={artist} onChangeText={setArtist} placeholder="Исполнитель" /></Field>
       <Field label="Тональность / Аккорды"><Input value={key} onChangeText={setKey} placeholder="Am, G, F#m... или Am-G-Em-C" autoCapitalize="none" autoCorrect={false} /></Field>
       <Field label="Текст"><Input value={lyrics} onChangeText={setLyrics} placeholder={'[Куплет]\nAm    G\nТекст строки...'} multiline /></Field>
-      <WebFindButton onPress={findOnline} />
-      {!playlistId ? (
-        <Field label="Плейлист">
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 8 }}>
-            <Chip active={!plId} label="Без плейлиста" onPress={() => setPlId('')} bg={t.bg3} />
-            {app.playlists.map((p) => <Chip key={p.id} active={plId === p.id} label={p.name} onPress={() => setPlId(p.id)} bg={t.bg3} />)}
-          </ScrollView>
-        </Field>
-      ) : null}
-      <Buttons onCancel={closeSheet} onSave={save} />
+      <Buttons
+        onCancel={closeSheet}
+        onSave={save}
+        above={!playlistId ? (
+          // Плейлист — над кнопками: виден и когда печатаешь текст (клавиатура открыта)
+          <View style={styles.plRow}>
+            <Text style={styles.plLbl}>Плейлист</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 8, paddingHorizontal: 20 }}>
+              <Chip active={!plId} label="Без плейлиста" onPress={() => setPlId('')} bg={t.bg3} />
+              {app.playlists.map((p) => <Chip key={p.id} active={plId === p.id} label={p.name} onPress={() => setPlId(p.id)} bg={t.bg3} />)}
+            </ScrollView>
+          </View>
+        ) : null}
+      />
     </Sheet>
   );
 }
@@ -317,6 +313,8 @@ const styles = themed(() => StyleSheet.create({
   cancel: { padding: 14, borderRadius: 14, alignItems: 'center' },
   cancelTxt: { color: C.text2, fontSize: 16, fontWeight: '600' },
 
+  plRow: { paddingTop: 6, paddingBottom: 2 },
+  plLbl: { color: C.text3, fontSize: 12, fontWeight: '600', letterSpacing: 0.5, textTransform: 'uppercase', paddingHorizontal: 20, marginBottom: 6 },
   chip: { borderRadius: 18, paddingHorizontal: 14, paddingVertical: 9, maxWidth: 220 },
   chipTxt: { color: C.text2, fontSize: 14, fontWeight: '500' },
 
