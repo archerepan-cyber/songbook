@@ -60,7 +60,9 @@ export function normalizeLyrics(text: string): string {
 export type LineKind = 'section' | 'chord' | 'gap' | 'lyric';
 export type Line = { key: string; kind: LineKind; text: string };
 
-const CHORD_RE = /^[A-H][#b]?(m|maj|min|dim|aug|sus|add)?[0-9]*(\/[A-H][#b]?)?$/;
+/** Один аккорд: Am, F#m7, Cmaj7, A7sus4, Dm6/F, H7, C#m7b5, Esus2… */
+export const CHORD_TOKEN_RE = /^[A-H][#b]?(m|maj|min|dim|aug|sus|add|M)?[0-9]*(sus[24]?|add[0-9]+|maj[0-9]*|dim[0-9]*|aug|[b#+-][0-9]+|[0-9]+)*(\/[A-H][#b]?)?\*?$/;
+const CHORD_RE = CHORD_TOKEN_RE;
 
 /** Строка — аккорды, если ≥60% слов похожи на аккорды (isChord с сайта). */
 export function isChordLine(line: string): boolean {

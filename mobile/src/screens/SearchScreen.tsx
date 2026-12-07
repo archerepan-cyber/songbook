@@ -14,6 +14,7 @@ import { findCover, findLyrics } from '../services/api';
 import { Header, PlaylistCover, SearchBar } from '../ui/common';
 import { C, TAB_H, useTheme, themed } from '../ui/theme';
 import { toast } from '../ui/Toast';
+import { openWeb } from '../ui/WebSearch';
 
 type Status = { kind: 'idle' } | { kind: 'loading'; q: string } | { kind: 'notFound' } | { kind: 'error'; msg: string };
 
@@ -25,7 +26,25 @@ export function SearchScreen() {
   const [found, setFound] = useState<FoundSong | null>(null);
   const [status, setStatus] = useState<Status>({ kind: 'idle' });
 
-  const run = async (query = q) => {
+  /** Поиск как в интернете: Google внутри приложения. «Забрать в песню» —
+   *  открывается «Добавить песню» с найденным, там выбирается плейлист. */
+  const run = (query = q) => {
+    const text = query.trim();
+    if (!text) return;
+    pushHistory(text);
+    setFound(null);
+    setStatus({ kind: 'idle' });
+    openWeb({
+      query: text,
+      onTake: (t) => {
+        setQ('');
+        setTimeout(() => openSheet({ kind: 'songForm', draft: { title: t.title, artist: t.artist, key: t.key, lyrics: t.lyrics, plId: '' } }), 400);
+      },
+    });
+  };
+
+  /** Старый быстрый поиск (LRCLIB): только текст, без аккордов. */
+  const quick = async (query = q) => {
     const text = query.trim();
     if (!text) return;
     setQ(text);
@@ -65,7 +84,7 @@ export function SearchScreen() {
           <SearchBar
             value={q}
             onChangeText={setQ}
-            placeholder="Исполнитель, название"
+            placeholder="Строчка, название, исполнитель"
             onSubmit={() => run()}
             style={{ flex: 1 }}
           />
@@ -90,6 +109,12 @@ export function SearchScreen() {
               </Pressable>
             ))}
           </View>
+        ) : null}
+
+        {q.trim() && !found && status.kind !== 'loading' ? (
+          <Pressable onPress={guard(() => quick())} style={styles.quick}>
+            <Text style={styles.quickTxt}>Быстрый поиск: только текст, без аккордов</Text>
+          </Pressable>
         ) : null}
 
         {status.kind === 'loading' ? (
@@ -146,6 +171,8 @@ const styles = themed(() => StyleSheet.create({
   bar: { flexDirection: 'row', gap: 8, alignItems: 'center' },
   go: { backgroundColor: C.accent, borderRadius: 12, width: 44, height: 40, alignItems: 'center', justifyContent: 'center' },
   center: { alignItems: 'center', paddingTop: 30, gap: 10 },
+  quick: { paddingVertical: 12 },
+  quickTxt: { color: C.text3, fontSize: 13, textDecorationLine: 'underline' },
   ildr: { color: C.text3, fontSize: 15, textAlign: 'center', paddingVertical: 30 },
 
   histHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 },

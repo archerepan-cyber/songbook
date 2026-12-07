@@ -7,11 +7,14 @@ import type { RoleKey } from '../ui/scheme';
 export type SheetState =
   | { kind: 'none' }
   | { kind: 'addChoice' }
-  | { kind: 'songForm'; playlistId?: string }
+  | { kind: 'songForm'; playlistId?: string; draft?: SongDraft }
   | { kind: 'playlistForm'; editId?: string; onCreated?: (pl: Playlist) => void }
   | { kind: 'songActions'; songId: string }
   | { kind: 'batch' }
   | { kind: 'colorRole'; role: RoleKey };
+
+/** Заполненные поля «Добавить песню» — после встроенного поиска форма открывается с ними. */
+export type SongDraft = { title: string; artist: string; key: string; lyrics: string; plId: string };
 
 let sheet: SheetState = { kind: 'none' };
 const listeners = new Set<() => void>();

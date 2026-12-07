@@ -9,13 +9,14 @@ import {
   updatePlaylist, useAppState,
 } from '../store/store';
 import { openSong } from '../nav/nav';
-import { findLyrics } from '../services/api';
 import { autoFormatLyrics } from '../utils/lyrics';
 import { pickedImageUri } from '../utils/pickedImage';
 import { Buttons, Field, Input, PlaylistCover, Sheet } from '../ui/common';
 import { C, useTheme, themed } from '../ui/theme';
 import { toast } from '../ui/Toast';
-import { closeSheet, switchSheet, useSheet } from './sheets';
+import { closeSheet, openSheet, switchSheet, useSheet, type SongDraft } from './sheets';
+import { openWeb, openWebQueue, songQuery, WebFindButton } from '../ui/WebSearch';
+import { mergeTaken } from '../utils/chordImport';
 import { pendingEdit } from '../screens/SongScreen';
 import { confirmDeleteSong } from '../ui/actions';
 import { ColorRoleSheet } from './ColorRoleSheet';
@@ -30,7 +31,11 @@ export function SheetHost() {
   return (
     <>
       <AddChoiceSheet visible={sheet.kind === 'addChoice'} />
-      <SongFormSheet visible={sheet.kind === 'songForm'} playlistId={sheet.kind === 'songForm' ? sheet.playlistId : undefined} />
+      <SongFormSheet
+        visible={sheet.kind === 'songForm'}
+        playlistId={sheet.kind === 'songForm' ? sheet.playlistId : undefined}
+        draft={sheet.kind === 'songForm' ? sheet.draft : undefined}
+      />
       <PlaylistFormSheet
         visible={sheet.kind === 'playlistForm'}
         editId={sheet.kind === 'playlistForm' ? sheet.editId : undefined}
@@ -68,7 +73,7 @@ function Choice({ icon, bg, text, onPress }: { icon: string; bg: string; text: s
 }
 
 // ── Новая песня ──
-function SongFormSheet({ visible, playlistId }: { visible: boolean; playlistId?: string }) {
+function SongFormSheet({ visible, playlistId, draft }: { visible: boolean; playlistId?: string; draft?: SongDraft }) {
   const app = useAppState();
   const t = useTheme();
   const [title, setTitle] = useState('');
@@ -78,8 +83,19 @@ function SongFormSheet({ visible, playlistId }: { visible: boolean; playlistId?:
   const [plId, setPlId] = useState('');
 
   useEffect(() => {
-    if (visible) { setTitle(''); setArtist(''); setKey(''); setLyrics(''); setPlId(playlistId || ''); }
-  }, [visible, playlistId]);
+    if (!visible) return;
+    setTitle(draft?.title || ''); setArtist(draft?.artist || ''); setKey(draft?.key || ''); setLyrics(draft?.lyrics || '');
+    setPlId(draft ? draft.plId : playlistId || '');
+  }, [visible, playlistId, draft]);
+
+  /** Встроенный поиск: шторка уезжает, открывается браузер; вернулись — шторка снова
+   *  с теми же полями (и с найденным, если нажали «Забрать в песню»). */
+  const findOnline = () => {
+    const d: SongDraft = { title, artist, key, lyrics, plId };
+    const back = (x: SongDraft) => setTimeout(() => openSheet({ kind: 'songForm', playlistId, draft: x }), 350);
+    closeSheet();
+    setTimeout(() => openWeb({ query: songQuery(title, artist), onTake: (t) => back(mergeTaken(d, t)), onClose: () => back(d) }), 350);
+  };
 
   const save = () => {
     const name = title.trim();
@@ -92,10 +108,11 @@ function SongFormSheet({ visible, playlistId }: { visible: boolean; playlistId?:
 
   return (
     <Sheet visible={visible} onClose={closeSheet} title="Добавить песню">
-      <Field label="Название *"><Input value={title} onChangeText={setTitle} placeholder="Название песни" autoFocus /></Field>
+      <Field label="Название *"><Input value={title} onChangeText={setTitle} placeholder="Название песни" autoFocus={!draft} /></Field>
       <Field label="Исполнитель"><Input value={artist} onChangeText={setArtist} placeholder="Исполнитель" /></Field>
       <Field label="Тональность / Аккорды"><Input value={key} onChangeText={setKey} placeholder="Am, G, F#m... или Am-G-Em-C" autoCapitalize="none" autoCorrect={false} /></Field>
       <Field label="Текст"><Input value={lyrics} onChangeText={setLyrics} placeholder={'[Куплет]\nAm    G\nТекст строки...'} multiline /></Field>
+      <WebFindButton onPress={findOnline} />
       {!playlistId ? (
         <Field label="Плейлист">
           <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 8 }}>
@@ -212,60 +229,41 @@ function SongActionsSheet({ visible, songId }: { visible: boolean; songId: strin
 }
 
 // ── Загрузить список песен ──
+// Песни создаются сразу, с названиями и без текста. «Заполнить по очереди» —
+// встроенный поиск идёт по ним одна за другой («Забрать и дальше»).
 function BatchSheet({ visible }: { visible: boolean }) {
   const app = useAppState();
   const t = useTheme();
   const [text, setText] = useState('');
   const [plId, setPlId] = useState('');
-  const [phase, setPhase] = useState<'idle' | 'running' | 'done'>('idle');
-  const [progress, setProgress] = useState({ i: 0, n: 0, line: '' });
-  const [result, setResult] = useState<{ added: number; total: number; notFound: string[] } | null>(null);
-  const running = useRef(false);
+  const [made, setMade] = useState(0);
   const added = useRef<string[]>([]);
 
   useEffect(() => {
-    if (visible) { setText(''); setPlId(''); setPhase('idle'); setResult(null); added.current = []; }
+    if (visible) { setText(''); setPlId(''); setMade(0); added.current = []; }
   }, [visible]);
 
   const parse = (line: string) => {
-    const i = line.indexOf(' - ');
-    return i > 0 ? { artist: line.slice(0, i).trim(), title: line.slice(i + 3).trim() } : { artist: '', title: line };
+    const m = line.match(/^(.+?)\s+[-–—]\s+(.+)$/);
+    return m ? { artist: m[1].trim(), title: m[2].trim() } : { artist: '', title: line };
   };
 
-  const start = async () => {
+  const start = () => {
     const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
-    if (!lines.length) return;
-    running.current = true;
-    added.current = [];
-    setPhase('running');
-    const notFound: string[] = [];
-    for (let i = 0; i < lines.length; i++) {
-      if (!running.current) return;
-      setProgress({ i: i + 1, n: lines.length, line: lines[i] });
-      const { artist, title } = parse(lines[i]);
-      try {
-        const hit = await findLyrics(artist ? `${artist} ${title}` : title);
-        if (!running.current) return;
-        if (hit) added.current.push(addSong({ title: hit.title || title, artist: hit.artist || artist, lyrics: hit.lyrics }, plId).id);
-        else notFound.push(lines[i]);
-      } catch { notFound.push(lines[i]); }
-      await new Promise((r) => setTimeout(r, 300)); // не перегружаем сервис
-    }
-    running.current = false;
-    setResult({ added: added.current.length, total: lines.length, notFound });
-    setPhase('done');
+    if (!lines.length) { toast('Впишите хотя бы одну песню'); return; }
+    added.current = lines.map((l) => addSong({ ...parse(l), lyrics: '' }, plId).id);
+    setMade(added.current.length);
   };
 
-  /** «Отмена» — и во время поиска, и после — убирает найденные песни. */
+  /** «Отмена» — убирает созданные песни. */
   const cancel = () => {
     const had = added.current.length > 0;
-    running.current = false;
     added.current.forEach(deleteSong);
     added.current = [];
     if (had) toastAfterClose('Песни не добавлены');
     closeSheet();
   };
-  /** «Закрыть» после поиска — песни остаются. */
+  /** «Закрыть» — песни остаются (без текста; заполнить можно потом в самой песне). */
   const keep = () => {
     const n = added.current.length;
     added.current = [];
@@ -275,36 +273,36 @@ function BatchSheet({ visible }: { visible: boolean }) {
     }
     closeSheet();
   };
+  const fill = () => {
+    const ids = added.current;
+    added.current = [];
+    closeSheet();
+    setTimeout(() => openWebQueue(ids), 350);
+  };
 
   return (
-    <Sheet visible={visible} onClose={phase === 'done' ? keep : cancel} title="Загрузить список песен">
-      <Text style={styles.hint}>Формат: Исполнитель - Название (каждая с новой строки)</Text>
+    <Sheet visible={visible} onClose={made ? keep : cancel} title="Загрузить список песен">
+      <Text style={styles.hint}>Каждая песня с новой строки: «Исполнитель - Название», просто название или строчка из песни</Text>
       <Field label="Список">
-        <Input value={text} onChangeText={setText} multiline placeholder={'Исполнитель - Название\nИсполнитель 2 - Название 2'} editable={phase === 'idle'} autoCorrect={false} />
+        <Input value={text} onChangeText={setText} multiline placeholder={'Исполнитель - Название\nИсполнитель 2 - Название 2'} editable={!made} autoCorrect={false} />
       </Field>
       <Field label="Добавить в плейлист">
         <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 8 }}>
-          <Chip active={!plId} label="Без плейлиста" onPress={() => setPlId('')} bg={t.bg3} />
-          {app.playlists.map((p) => <Chip key={p.id} active={plId === p.id} label={p.name} onPress={() => setPlId(p.id)} bg={t.bg3} />)}
+          <Chip active={!plId} label="Без плейлиста" onPress={() => !made && setPlId('')} bg={t.bg3} />
+          {app.playlists.map((p) => <Chip key={p.id} active={plId === p.id} label={p.name} onPress={() => !made && setPlId(p.id)} bg={t.bg3} />)}
         </ScrollView>
       </Field>
-      {phase !== 'idle' ? (
-        <View style={styles.progressWrap}>
-          <Text style={styles.hint}>{phase === 'done' ? 'Готово!' : `Ищу ${progress.i}/${progress.n}: ${progress.line}`}</Text>
-          <View style={[styles.progress, { backgroundColor: t.bg3 }]}>
-            <View style={[styles.progressBar, { width: `${phase === 'done' ? 100 : (progress.i / Math.max(1, progress.n)) * 100}%` }]} />
-          </View>
+      {made ? (
+        <View>
+          <Text style={styles.result}>✅ Создано песен: {made}. Текста и аккордов пока нет.</Text>
+          <Pressable style={({ pressed }) => [styles.fillBtn, pressed && { opacity: 0.7 }]} onPress={fill}>
+            <Text style={styles.fillTxt}>🌐 Заполнить по очереди</Text>
+          </Pressable>
         </View>
       ) : null}
-      {result ? (
-        <Text style={styles.result}>
-          ✅ Добавлено: {result.added} из {result.total}
-          {result.notFound.length ? `\n❌ Не найдено: ${result.notFound.join(', ')}` : ''}
-        </Text>
-      ) : null}
-      {phase === 'done'
+      {made
         ? <Buttons onCancel={cancel} onSave={keep} saveLabel="Закрыть" />
-        : <Buttons onCancel={cancel} onSave={start} saveLabel={phase === 'running' ? 'Ищу…' : 'Найти и добавить'} disabled={phase === 'running'} />}
+        : <Buttons onCancel={cancel} onSave={start} saveLabel="Добавить" />}
     </Sheet>
   );
 }
@@ -334,8 +332,7 @@ const styles = themed(() => StyleSheet.create({
   assignTxt: { color: C.text, fontSize: 16, flex: 1 },
 
   hint: { color: C.text3, fontSize: 13, paddingHorizontal: 20, marginBottom: 10 },
-  progressWrap: { paddingBottom: 8 },
-  progress: { height: 6, borderRadius: 4, marginHorizontal: 20, overflow: 'hidden' },
-  progressBar: { height: '100%', backgroundColor: C.accent, borderRadius: 4 },
+  fillBtn: { marginHorizontal: 20, marginBottom: 6, padding: 14, borderRadius: 12, backgroundColor: C.accent, alignItems: 'center' },
+  fillTxt: { color: C.onAccent, fontSize: 16, fontWeight: '700' },
   result: { color: C.text2, fontSize: 13, paddingHorizontal: 20, paddingBottom: 8, lineHeight: 20 },
 }));

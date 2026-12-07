@@ -17,6 +17,7 @@ import { SongScreen } from './src/screens/SongScreen';
 import { SearchScreen } from './src/screens/SearchScreen';
 import { SettingsScreen } from './src/screens/SettingsScreen';
 import { SheetHost } from './src/sheets/SheetHost';
+import { WebSearchHost } from './src/ui/WebSearch';
 import { closeSheet, useSheet } from './src/sheets/sheets';
 
 // Экраны-вкладки не перерисовываются при каждом переходе (открыть песню,
@@ -73,6 +74,7 @@ function Root() {
       {theme.overlayAlpha > 0 ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: `rgba(0,0,0,${theme.overlayAlpha})` }]} /> : null}
       <Screens />
       <SheetHost />
+      <WebSearchHost />
       <ToastHost />
     </>
   );
