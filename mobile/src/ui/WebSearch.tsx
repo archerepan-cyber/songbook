@@ -5,7 +5,6 @@
 
 import { type ComponentType, type Ref, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import Animated, { SlideInDown, SlideOutDown } from 'react-native-reanimated';
 import WebViewBase, { type WebViewMessageEvent, type WebViewNavigation } from 'react-native-webview';
 import type { IOSWebViewProps } from 'react-native-webview/lib/WebViewTypes';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -73,7 +72,14 @@ export function WebSearchHost() {
   const [nav, setNav] = useState({ url: '', back: false, fwd: false, loading: false });
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
-  const [qi, setQi] = useState(0);           // номер песни в очереди
+  const [qi, setQi] = useState(0);
+  // WebView создаём не сразу, а когда слой уже на экране
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    if (!r) { setReady(false); return; }
+    const id = setTimeout(() => setReady(true), 250);
+    return () => clearTimeout(id);
+  }, [r]);           // номер песни в очереди
   const filled = useRef(0);
   const msgTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
@@ -169,7 +175,7 @@ export function WebSearchHost() {
   return (
     // Не Modal: WebView внутри Modal на новой архитектуре молча роняет приложение.
     // Слой поверх всего приложения (над вкладками), выезжает снизу.
-    <Animated.View entering={SlideInDown.duration(280)} exiting={SlideOutDown.duration(220)} style={styles.layer}>
+    <View style={styles.layer}>
       <View style={[styles.root, { backgroundColor: theme.bg2, paddingTop: insets.top }]}>
         <View style={styles.top}>
           <Pressable hitSlop={10} onPress={close} style={styles.icon}><Ionicons name="close" size={26} color={C.text} /></Pressable>
@@ -199,15 +205,14 @@ export function WebSearchHost() {
         ) : null}
 
         <View style={{ flex: 1 }}>
-          <WebView
-            ref={web}
-            source={{ uri }}
-            onMessage={onMessage}
-            onNavigationStateChange={(s: WebViewNavigation) => setNav({ url: s.url, back: s.canGoBack, fwd: s.canGoForward, loading: s.loading })}
-            allowsBackForwardNavigationGestures
-            decelerationRate="normal"
-            style={{ backgroundColor: '#fff' }}
-          />
+          {ready && uri !== 'about:blank' ? (
+            <WebView
+              ref={web}
+              source={{ uri }}
+              onMessage={onMessage}
+              onNavigationStateChange={(s: WebViewNavigation) => setNav({ url: s.url, back: s.canGoBack, fwd: s.canGoForward, loading: s.loading })}
+            />
+          ) : null}
           {nav.loading ? <View style={styles.spin}><ActivityIndicator color={C.text3} /></View> : null}
           {msg ? <View style={styles.msgWrap} pointerEvents="none"><Text style={styles.msg}>{msg}</Text></View> : null}
         </View>
@@ -224,7 +229,7 @@ export function WebSearchHost() {
           </Pressable>
         </View>
       </View>
-    </Animated.View>
+    </View>
   );
 }
 
