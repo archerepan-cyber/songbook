@@ -88,7 +88,7 @@ export function PlaylistRow({ pl, count, onPress, onLongPress, onCopy, onDelete,
     <PressRow kind="pl" onPress={onPress} onLongPress={onLongPress} handle={handle}>
       <PlaylistCover pl={pl} />
       <View style={styles.info}>
-        <Text style={styles.plName} numberOfLines={1}>{pl.name}</Text>
+        <Marquee text={pl.name} style={styles.plName} />
         {desc ? <Text style={styles.sub}>{desc}</Text> : null}
       </View>
       <Pressable hitSlop={6} onPress={guard(onCopy)} style={({ pressed }) => [styles.copyBtn, pressed && { opacity: 0.5 }]}>
@@ -125,7 +125,7 @@ export function SongRow({ song, pl, fav, favColor, onPress, onLongPress, onDelet
           {fav ? <Text style={[styles.songName, { color: favColor || C.text }]}>♥</Text> : null}
         </View>
         <View style={styles.info}>
-          <Text style={styles.songName} numberOfLines={1}>{song.title}</Text>
+          <Marquee text={song.title} style={styles.songName} />
           {song.artist ? <Text style={[styles.sub, { marginTop: 2 }]}>{song.artist}</Text> : null}
         </View>
       </View>
@@ -144,62 +144,49 @@ function DelBtn({ onPress }: { onPress: () => void }) {
 }
 
 type Line = [string, StyleProp<TextStyle>];
-const MQ_SPEED = 35;   // бегущая строка: пикселей в секунду
-const MQ_GAP = 18;     // запас справа, чтобы конец текста не прилипал к краю
+const MQ_SPEED = 30;   // бегущая строка: пикселей в секунду
+const MQ_GAP = 40;     // промежуток между концом текста и его началом, которое выплывает следом
+const MQ_PAUSE = 1500; // в начальном положении текст стоит, чтобы его можно было прочитать
 
 /**
- * Название и подпись под картинкой крупного ярлыка.
- * Тап — открыть. Удержание — бегущая строка: каждая строка, которая не влезла,
- * медленно едет влево до своего конца, стоит и начинает сначала, пока палец держит.
- * Отпустил — текст снова на месте, с «…».
+ * Строка в одну линию. Влезает — стоит на месте. Не влезает — бежит по кругу сама:
+ * за последним словом через промежуток выплывает начало (текст нарисован дважды),
+ * дойдя до исходного положения, стоит MQ_PAUSE и бежит снова.
  */
-function MarqueeInfo({ width, lines, left, onPress }: { width: number; lines: Line[]; left?: ReactNode; onPress: () => void }) {
-  const [run, setRun] = useState(false);
-  const xs = useRef([new Animated.Value(0), new Animated.Value(0)]).current;
-  const ws = useRef<number[]>([]);
-  const anim = useRef<Animated.CompositeAnimation | null>(null);
-  const boxW = width - (left ? 18 : 0);
-
-  const stop = () => { anim.current?.stop(); anim.current = null; xs.forEach((x) => x.setValue(0)); setRun(false); };
-  useEffect(() => () => { anim.current?.stop(); }, []);
-
-  // Все строки измерены — запускаем те, что не влезли
-  const measured = (i: number, w: number) => {
-    ws.current[i] = w;
-    if (anim.current || lines.some((_, k) => ws.current[k] == null)) return;
-    const loops = lines.map((_, k) => {
-      const over = ws.current[k] - boxW;
-      if (over <= 0) return null;
-      const dist = over + MQ_GAP;
-      return Animated.loop(Animated.sequence([
-        Animated.delay(250),
-        Animated.timing(xs[k], { toValue: -dist, duration: (dist / MQ_SPEED) * 1000, easing: Easing.linear, useNativeDriver: true }),
-        Animated.delay(900),
-        Animated.timing(xs[k], { toValue: 0, duration: 0, useNativeDriver: true }),
-      ]));
-    }).filter(Boolean) as Animated.CompositeAnimation[];
-    if (!loops.length) return;
-    anim.current = Animated.parallel(loops);
-    anim.current.start();
-  };
-
+export function Marquee({ text, style }: { text: string; style: StyleProp<TextStyle> }) {
+  const [boxW, setBoxW] = useState(0);
+  const [w, setW] = useState(0);
+  const x = useRef(new Animated.Value(0)).current;
+  const over = boxW > 0 && w > boxW + 1;
+  useEffect(() => {
+    x.setValue(0);
+    if (!over) return;
+    const dist = w + MQ_GAP;
+    const a = Animated.loop(Animated.sequence([
+      Animated.delay(MQ_PAUSE),
+      Animated.timing(x, { toValue: -dist, duration: (dist / MQ_SPEED) * 1000, easing: Easing.linear, useNativeDriver: true }),
+      Animated.timing(x, { toValue: 0, duration: 0, useNativeDriver: true }),
+    ]));
+    a.start();
+    return () => a.stop();
+  }, [over, w, x]);
   return (
-    <Pressable
-      onPress={guard(() => { click(); onPress(); })}
-      onLongPress={() => { ws.current = []; setRun(true); }}
-      delayLongPress={300}
-      onPressOut={() => { if (run || anim.current) stop(); }}
-      style={[styles.bigInfo, { width, flexDirection: 'row' }]}
-    >
+    <View style={styles.mqBox} onLayout={(e) => setBoxW(e.nativeEvent.layout.width)}>
+      <Animated.View style={[styles.mqRow, { transform: [{ translateX: x }] }]}>
+        <Text style={style} onLayout={(e) => setW(e.nativeEvent.layout.width)}>{text}</Text>
+        {over ? <Text style={[style, { marginLeft: MQ_GAP }]}>{text}</Text> : null}
+      </Animated.View>
+    </View>
+  );
+}
+
+/** Название и подпись под картинкой крупного ярлыка: тап — открыть, длинное — бежит само. */
+function MarqueeInfo({ width, lines, left, onPress }: { width: number; lines: Line[]; left?: ReactNode; onPress: () => void }) {
+  return (
+    <Pressable onPress={guard(() => { click(); onPress(); })} style={[styles.bigInfo, { width, flexDirection: 'row' }]}>
       {left}
-      <View style={{ width: boxW, overflow: 'hidden' }}>
-        {lines.map(([text, st], i) => run ? (
-          <Animated.View key={i} style={{ flexDirection: 'row', width: 4000, transform: [{ translateX: xs[i] }] }}>
-            <Text style={st} onLayout={(e) => measured(i, e.nativeEvent.layout.width)}>{text}</Text>
-          </Animated.View>
-        ) : (
-          <Text key={i} style={st} numberOfLines={1}>{text}</Text>
-        ))}
+      <View style={{ flex: 1, minWidth: 0 }}>
+        {lines.map(([text, st], i) => <Marquee key={i} text={text} style={st} />)}
       </View>
     </Pressable>
   );
@@ -226,6 +213,8 @@ const styles = themed(() => StyleSheet.create({
   handleBox: { paddingRight: 20 },
   // Крупный ярлык: картинка и название слева, столбик значков справа на высоту картинки
   bigInfo: { marginTop: 8 },
+  mqBox: { overflow: 'hidden', alignSelf: 'stretch' },
+  mqRow: { flexDirection: 'row', width: 4000 },
   bigHeart: { width: 14, marginRight: 4, alignItems: 'center' },
   bigSide: { position: 'absolute', top: 0, right: 0, alignItems: 'center', justifyContent: 'space-between' },
   bigShade: { position: 'absolute', top: 0, left: 0, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.12)' },
