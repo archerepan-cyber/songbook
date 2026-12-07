@@ -139,7 +139,8 @@ export function SongRow({ song, pl, fav, favColor, onPress, onLongPress, onDelet
 
 /**
  * Обложка песни. У плейлиста с GIF-обложкой GIF двигается у строк около видимой части
- * открытого экрана (сама видимая часть + полэкрана сверху и снизу) — и во время прокрутки тоже.
+ * открытого экрана (видимая часть + 80 px сверху и снизу) — и во время прокрутки тоже.
+ * Проверка — не чаще, чем каждые 24 px сдвига, и перерисовка только когда ответ меняется.
  * Неподвижный кадр лежит всегда, GIF — поверх него: пока GIF загружается, виден кадр,
  * поэтому ничего не мигает. Дальше от экрана — только кадр (десятки GIF тормозили листание).
  */
@@ -150,21 +151,24 @@ const LiveSongCover = memo(function LiveSongCover({ song, pl, size, radius }: { 
   const sc = useReorderScroll();
   const box = useRef<React.ComponentRef<typeof View>>(null);
   const [near, setNear] = useState(false);
+  const nearRef = useRef(false);
   useEffect(() => {
     if (!gif || !sc) return;
     let rowY = NaN; // верх строки в координатах списка (не зависит от прокрутки)
-    const check = (off: number) => {
+    let lastOff = -1e9;
+    const check = (off: number, force = false) => {
       if (Number.isNaN(rowY)) return;
+      if (!force && Math.abs(off - lastOff) < 24) return;
+      lastOff = off;
       const { top, bottom } = sc.getEdges();
-      const margin = (bottom - top) / 2;
       const y = rowY - off + top;
-      const v = y + size > top - margin && y < bottom + margin;
-      setNear((p) => (p === v ? p : v));
+      const v = y + size > top - 80 && y < bottom + 80;
+      if (v !== nearRef.current) { nearRef.current = v; setNear(v); }
     };
     const measure = () => box.current?.measureInWindow((_x: number, y: number, _w: number, h: number) => {
       if (!h) return;
       rowY = y - sc.getEdges().top + sc.getOffset();
-      check(sc.getOffset());
+      check(sc.getOffset(), true);
     });
     const t = setTimeout(measure, 50);
     const offSettle = sc.onSettle(measure);   // строки могли сдвинуться (удалили, переставили)
