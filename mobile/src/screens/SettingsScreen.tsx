@@ -1,13 +1,13 @@
 // «Настройки»: фон приложения и цвета с фото
 
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Alert, Animated, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { NoSwipe, SwipeScrollView } from '../nav/swipe';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Slider from '@react-native-community/slider';
 import * as ImagePicker from 'expo-image-picker';
 
-import { setPrefs, useAppState } from '../store/store';
+import { setPrefs, setSize, useAppState, useSize } from '../store/store';
 import { Header, SectionLabel } from '../ui/common';
 import { C, TAB_H, currentScheme, overlayLabel, themed, useTheme } from '../ui/theme';
 import { ROLES, colorsFromPhoto, schemeFromColors } from '../ui/scheme';
@@ -67,7 +67,7 @@ export function SettingsScreen() {
       <Header title="Настройки" />
       <SwipeScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 16, paddingBottom: insets.bottom + TAB_H + 20 }}>
         <SectionLabel style={styles.label}>Размер</SectionLabel>
-        <SizeToggle big={!!app.prefs.big} />
+        <SizeToggle />
 
         <SectionLabel style={styles.label}>Фон приложения</SectionLabel>
         <View style={styles.presets}>
@@ -145,34 +145,35 @@ export function SettingsScreen() {
 }
 
 /**
- * «Размер»: Меньше / Больше. Подсветка сразу едет к нажатому слову (0,2 с — как значок
- * в нижней панели), а ярлыки перестраиваются, когда она доехала: перерисовка списков
- * в момент нажатия задерживала отклик.
+ * «Размер»: Меньше / Больше / Больше ×2. Подсветка сразу едет к нажатому слову (0,2 с —
+ * как значок в нижней панели). Списки перестраиваются в фоне (setSize + useDeferredValue
+ * в ListScreens), поэтому переключатель не ждёт их и не застревает.
  */
-function SizeToggle({ big }: { big: boolean }) {
+const SIZES = ['Меньше', 'Больше', 'Больше ×2'] as const;
+function SizeToggle() {
   const theme = useTheme();
-  const [on, setOn] = useState(big);
+  const size = useSize();
+  const [on, setOn] = useState<number>(size);
   const [w, setW] = useState(0);
-  const v = useRef(new Animated.Value(big ? 1 : 0)).current;
-  useEffect(() => { setOn(big); v.setValue(big ? 1 : 0); }, [big, v]);
-  const pick = (next: boolean) => {
+  const v = useRef(new Animated.Value(size)).current;
+  const pick = (next: 0 | 1 | 2) => {
     if (next === on) return;
     setOn(next);
-    Animated.timing(v, { toValue: next ? 1 : 0, duration: 200, useNativeDriver: true })
-      .start(({ finished }) => { if (finished) setPrefs({ big: next }); });
+    Animated.timing(v, { toValue: next, duration: 200, useNativeDriver: true }).start();
+    setSize(next);
   };
-  const half = (w - 8 - 4) / 2;
+  const cell = (w - 8 - 8) / 3;
   return (
     <View style={[styles.seg, { backgroundColor: theme.bg3 }]} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
       {w ? (
         <Animated.View
           pointerEvents="none"
-          style={[styles.segPill, { width: half, backgroundColor: theme.bg4, transform: [{ translateX: v.interpolate({ inputRange: [0, 1], outputRange: [0, half + 4] }) }] }]}
+          style={[styles.segPill, { width: cell, backgroundColor: theme.bg4, transform: [{ translateX: v.interpolate({ inputRange: [0, 2], outputRange: [0, (cell + 4) * 2] }) }] }]}
         />
       ) : null}
-      {([[false, 'Меньше'], [true, 'Больше']] as const).map(([val, t]) => (
-        <Pressable key={t} onPress={() => pick(val)} style={styles.segBtn}>
-          <Text style={[styles.btnTxt, { color: on === val ? C.text : C.text3, fontWeight: on === val ? '600' : '400' }]}>{t}</Text>
+      {SIZES.map((t, i) => (
+        <Pressable key={t} onPress={() => pick(i as 0 | 1 | 2)} style={styles.segBtn}>
+          <Text style={[styles.btnTxt, { color: on === i ? C.text : C.text3, fontWeight: on === i ? '600' : '400' }]}>{t}</Text>
         </Pressable>
       ))}
     </View>

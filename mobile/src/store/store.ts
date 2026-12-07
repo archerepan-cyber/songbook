@@ -22,8 +22,15 @@ const subscribe = (l: () => void) => { listeners.add(l); return () => { listener
 export function useAppState(): AppState {
   return useSyncExternalStore(subscribe, () => state);
 }
-/** «Размер → Больше»: крупные ярлыки (перерисовка только при смене этой настройки) */
-export const useBigRows = () => useSyncExternalStore(subscribe, () => !!state.prefs.big);
+// «Размер» меняется отдельно от остального: перерисовываются только списки, а не всё приложение
+const sizeSubs = new Set<() => void>();
+const subscribeSize = (l: () => void) => { sizeSubs.add(l); return () => { sizeSubs.delete(l); }; };
+const sizeOf = () => (state.prefs.size ?? (state.prefs.big ? 1 : 0)) as 0 | 1 | 2;
+export const useSize = () => useSyncExternalStore(subscribeSize, sizeOf);
+export function setSize(size: 0 | 1 | 2) {
+  set({ prefs: { ...state.prefs, size, big: undefined } }, true);
+  sizeSubs.forEach((l) => l());
+}
 export const useLoaded = () => useSyncExternalStore(subscribe, () => loaded);
 export const getState = () => state;
 

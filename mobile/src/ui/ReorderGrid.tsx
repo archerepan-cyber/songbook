@@ -1,4 +1,4 @@
-// Крупные ярлыки («Настройки → Размер → Больше»): сетка по два в ряд.
+// Крупные ярлыки («Настройки → Размер»): «Больше» — по два в ряд, «Больше ×2» — по одному.
 // Переставляются так же, как строки списка, — потянув за «≡»,
 // только ярлык ездит и вбок: встаёт в ту клетку, над которой его отпустили.
 // Все клетки одного размера, поэтому место считается по номеру клетки.
@@ -10,7 +10,6 @@ import Animated, { useAnimatedStyle, useSharedValue, withTiming, type SharedValu
 import { scheduleOnRN } from 'react-native-worklets';
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
-import { C } from './theme';
 import { useReorderScroll } from './ReorderScroll';
 import { usePagerLock } from '../nav/swipe';
 
@@ -18,32 +17,40 @@ import { usePagerLock } from '../nav/swipe';
 export const GRID_PAD = 20;   // отступ слева и справа
 export const GRID_GAP = 14;   // между ярлыками в ряду
 export const GRID_ROW_GAP = 18; // между рядами
-export const SIDE_W = 32;     // столбик значков справа от картинки
 export const INFO_H = 44;     // название и подпись под картинкой (по одной строке)
 
-export function useGrid() {
+/** Кружок значка внутри картинки */
+export const dotSize = (cols: number) => (cols === 1 ? 40 : 34);
+export const dotStyle = (cols: number) => {
+  const d = dotSize(cols);
+  return { width: d, height: d, borderRadius: d / 2, backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center' } as const;
+};
+
+/** cols — ярлыков в ряду. Картинка на всю ширину клетки, значки внутри неё. */
+export function useGrid(cols: number) {
   const { width } = useWindowDimensions();
-  const cellW = Math.floor((width - GRID_PAD * 2 - GRID_GAP) / 2);
-  const cover = cellW - SIDE_W - 4;
+  const cellW = Math.floor((width - GRID_PAD * 2 - GRID_GAP * (cols - 1)) / cols);
+  const cover = cellW;
   const cellH = cover + 8 + INFO_H;
   return { cellW, cellH, cover };
 }
 
-type G = { cellW: number; cellH: number; n: number };
+type G = { cellW: number; cellH: number; n: number; cols: number };
 
-function slotX(i: number, g: G) { 'worklet'; return (i % 2) * (g.cellW + GRID_GAP); }
-function slotY(i: number, g: G) { 'worklet'; return Math.floor(i / 2) * (g.cellH + GRID_ROW_GAP); }
+function slotX(i: number, g: G) { 'worklet'; return (i % g.cols) * (g.cellW + GRID_GAP); }
+function slotY(i: number, g: G) { 'worklet'; return Math.floor(i / g.cols) * (g.cellH + GRID_ROW_GAP); }
 
 /** Куда встанет ярлык f, если его сдвинули на dx, dy. */
 function targetIndex(f: number, dx: number, dy: number, g: G) {
   'worklet';
-  const rows = Math.ceil(g.n / 2);
-  const col = Math.max(0, Math.min(1, Math.round((slotX(f, g) + dx) / (g.cellW + GRID_GAP))));
+  const rows = Math.ceil(g.n / g.cols);
+  const col = Math.max(0, Math.min(g.cols - 1, Math.round((slotX(f, g) + dx) / (g.cellW + GRID_GAP))));
   const row = Math.max(0, Math.min(rows - 1, Math.round((slotY(f, g) + dy) / (g.cellH + GRID_ROW_GAP))));
-  return Math.min(g.n - 1, row * 2 + col);
+  return Math.min(g.n - 1, row * g.cols + col);
 }
 
 type Props<T> = {
+  cols: number;
   items: T[];
   keyOf: (item: T) => string;
   renderCell: (item: T, handle?: ReactNode) => ReactNode;
@@ -60,8 +67,8 @@ type Shared = {
 const EDGE = 90;
 const SPEED = 14;
 
-export function ReorderGrid<T>({ items, keyOf, renderCell, onReorder }: Props<T>) {
-  const { cellW, cellH } = useGrid();
+export function ReorderGrid<T>({ cols, items, keyOf, renderCell, onReorder }: Props<T>) {
+  const { cellW, cellH } = useGrid(cols);
   const from = useSharedValue(-1);
   const to = useSharedValue(-1);
   const dx = useSharedValue(0);
@@ -69,7 +76,7 @@ export function ReorderGrid<T>({ items, keyOf, renderCell, onReorder }: Props<T>
   const extra = useSharedValue(0);
   const ids = items.map(keyOf);
   const sig = ids.join('|');
-  const g: G = { cellW, cellH, n: ids.length };
+  const g: G = { cellW, cellH, n: ids.length, cols };
   const tX = useRef(0);
   const tY = useRef(0);
 
@@ -187,8 +194,8 @@ function Cell({ index, g, sh, onDrop, movable, children }: {
 
   const handle = movable ? (
     <GestureDetector gesture={pan}>
-      <View hitSlop={10} style={{ paddingVertical: 4 }}>
-        <Ionicons name="reorder-three" size={24} color={C.text3} />
+      <View hitSlop={8} style={dotStyle(g.cols)}>
+        <Ionicons name="reorder-three" size={g.cols === 1 ? 26 : 22} color="#fff" />
       </View>
     </GestureDetector>
   ) : undefined;

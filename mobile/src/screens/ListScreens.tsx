@@ -1,12 +1,12 @@
 // Экраны со списками: «Плейлисты», «Весь репертуар», песни одного плейлиста
 
-import { useEffect, useState } from 'react';
+import { useDeferredValue, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { Song } from '../types';
 import {
-  getPlaylist, looseSongs, playlistSongs, reorderPlaylists, reorderSongs, songPlaylist, useAppState,
+  getPlaylist, looseSongs, playlistSongs, reorderPlaylists, reorderSongs, songPlaylist, useAppState, useSize,
 } from '../store/store';
 import { getNav, goBack, openPlaylist, openSong } from '../nav/nav';
 import { openSheet } from '../sheets/sheets';
@@ -36,7 +36,8 @@ function useTabInset() {
 /** Список песен с перетаскиванием. Общий для репертуара, плейлиста и «без плейлиста». */
 function SongList({ songs, reorderKey }: { songs: Song[]; reorderKey: string | null | false }) {
   const s = useAppState();
-  const big = !!s.prefs.big;
+  // Новый размер ярлыков рисуется «в фоне» (useDeferredValue): нажатия не ждут, пока перестроятся все песни
+  const size = useDeferredValue(useSize());
   const row = (song: Song, handle?: React.ReactNode) => (
     <SongRow
       song={song}
@@ -47,11 +48,13 @@ function SongList({ songs, reorderKey }: { songs: Song[]; reorderKey: string | n
       onLongPress={() => openSheet({ kind: 'songActions', songId: song.id })}
       onDelete={() => (reorderKey === FAV_ID ? confirmUnfav(song.id) : confirmDeleteSong(song.id))}
       handle={handle}
+      size={size}
     />
   );
-  // «Размер → Больше»: ярлыки по два в ряд
-  if (big) return (
+  // «Размер → Больше / Больше ×2»: ярлыки по два / по одному в ряд
+  if (size) return (
     <ReorderGrid
+      cols={size === 2 ? 1 : 2}
       items={songs}
       keyOf={(x) => x.id}
       renderCell={(x, handle) => row(x, handle)}
@@ -73,6 +76,7 @@ function SongList({ songs, reorderKey }: { songs: Song[]; reorderKey: string | n
 export function PlaylistsScreen() {
   useTheme(); // перерисовать при смене палитры (экран обёрнут в memo)
   const s = useAppState();
+  const size = useDeferredValue(useSize());
   const [q, setQ] = useState('');
   const tabInset = useTabInset();
   const pad = useBottomPad();
@@ -99,11 +103,12 @@ export function PlaylistsScreen() {
                 onCopy={() => copyPlaylist(pl.id)}
                 onDelete={() => confirmDeletePlaylist(pl.id)}
                 handle={handle}
+                size={size}
               />
             );
-            // «Размер → Больше»: ярлыки по два в ряд
-            return s.prefs.big
-              ? <ReorderGrid items={list} keyOf={(p) => p.id} onReorder={reorderPlaylists} renderCell={cell} />
+            // «Размер → Больше / Больше ×2»: ярлыки по два / по одному в ряд
+            return size
+              ? <ReorderGrid cols={size === 2 ? 1 : 2} items={list} keyOf={(p) => p.id} onReorder={reorderPlaylists} renderCell={cell} />
               : <ReorderList items={list} keyOf={(p) => p.id} onReorder={reorderPlaylists} renderRow={cell} />;
           })()
         ) : <Empty icon="📋" text="Нет плейлистов" />}

@@ -10,8 +10,7 @@ import { pluralSongs } from '../utils/misc';
 import { C, themed } from './theme';
 import { guard, onSwipeStart } from '../nav/swipe';
 import { PlaylistCover, SongCover } from './common';
-import { useBigRows } from '../store/store';
-import { useGrid } from './ReorderGrid';
+import { dotSize, dotStyle, useGrid } from './ReorderGrid';
 
 /** Лёгкий щелчок на каждый тап по строке */
 const buzz = () => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
@@ -24,7 +23,7 @@ const click = () => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch
  */
 function PressRow({ kind, onPress, onLongPress, handle, children, big, side }: {
   kind: 'song' | 'pl'; onPress: () => void; onLongPress: () => void; handle?: ReactNode; children: ReactNode;
-  big?: number; side?: ReactNode; // big — размер картинки крупного ярлыка
+  big?: { cover: number; cols: number }; side?: ReactNode; // big — крупный ярлык (картинка, ярлыков в ряду)
 }) {
   const v = useRef(new Animated.Value(0)).current; // 0 — отпущено, 1 — нажато
   const go = (to: number) => Animated.timing(v, {
@@ -38,14 +37,17 @@ function PressRow({ kind, onPress, onLongPress, handle, children, big, side }: {
   const pressOut = () => { unsub.current?.(); unsub.current = null; go(0); };
   const press = { onPress: guard(() => { click(); onPress(); }), onLongPress: guard(() => { buzz(); onLongPress(); }), delayLongPress: 500, onPressIn: pressIn, onPressOut: pressOut };
   const shade = kind === 'song' ? <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.pressed, { opacity: v }]} /> : null;
-  // Крупный ярлык (по два в ряд): картинка, под ней название; справа столбиком ≡, копировать, удалить
+  // Крупный ярлык: картинка, под ней название; внутри картинки у правого края
+  // столбиком ≡, копировать, удалить (кружки поверх картинки, вне нажимаемой части)
   if (big) return (
-    <View style={styles.tile}>
-      {shade}
+    <View>
       <Pressable {...press}>
-        <Animated.View style={{ opacity, transform: [{ scale }] }}>{children}</Animated.View>
+        <Animated.View style={{ opacity, transform: [{ scale }] }}>
+          {children}
+          {kind === 'song' ? <Animated.View pointerEvents="none" style={[styles.bigShade, { width: big.cover, height: big.cover, opacity: v }]} /> : null}
+        </Animated.View>
       </Pressable>
-      <View style={[styles.bigSide, { height: big }]}>
+      <View style={[styles.bigSide, { height: big.cover, padding: big.cols === 1 ? 12 : 8 }]} pointerEvents="box-none">
         {handle}
         {side}
       </View>
@@ -66,19 +68,16 @@ function PressRow({ kind, onPress, onLongPress, handle, children, big, side }: {
   );
 }
 
-export function PlaylistRow({ pl, count, onPress, onLongPress, onCopy, onDelete, handle }: {
-  pl: Playlist; count: number; onPress: () => void; onLongPress: () => void; onCopy: () => void; onDelete: () => void; handle?: ReactNode;
+/** size: 0 — строка списка, 1 — ярлык по 2 в ряд, 2 — ярлык по 1 в ряд */
+export function PlaylistRow({ pl, count, onPress, onLongPress, onCopy, onDelete, handle, size = 0 }: {
+  pl: Playlist; count: number; onPress: () => void; onLongPress: () => void; onCopy: () => void; onDelete: () => void; handle?: ReactNode; size?: number;
 }) {
   const desc = [pl.desc, count ? pluralSongs(count) : ''].filter(Boolean).join(' · ');
-  const big = useBigRows();
-  const { cover } = useGrid();
-  const copyBtn = (
-    <Pressable hitSlop={6} onPress={guard(onCopy)} style={({ pressed }) => [styles.copyBtn, pressed && { opacity: 0.5 }]}>
-      <Feather name="copy" size={big ? 20 : 17} color={C.text3} />
-    </Pressable>
-  );
-  if (big) return (
-    <PressRow kind="pl" big={cover} onPress={onPress} onLongPress={onLongPress} handle={handle} side={<>{copyBtn}<DelBtn onPress={onDelete} /></>}>
+  const cols = size === 2 ? 1 : 2;
+  const { cover } = useGrid(cols);
+  if (size) return (
+    <PressRow kind="pl" big={{ cover, cols }} onPress={onPress} onLongPress={onLongPress} handle={handle}
+      side={<><DotBtn cols={cols} onPress={onCopy}><Feather name="copy" size={cols === 1 ? 19 : 16} color="#fff" /></DotBtn><BigDel cols={cols} onPress={onDelete} /></>}>
       <PlaylistCover pl={pl} size={cover} radius={14} />
       <View style={[styles.bigInfo, { width: cover }]}>
         <Text style={styles.plName} numberOfLines={1}>{pl.name}</Text>
@@ -93,19 +92,21 @@ export function PlaylistRow({ pl, count, onPress, onLongPress, onCopy, onDelete,
         <Text style={styles.plName} numberOfLines={1}>{pl.name}</Text>
         {desc ? <Text style={styles.sub}>{desc}</Text> : null}
       </View>
-      {copyBtn}
+      <Pressable hitSlop={6} onPress={guard(onCopy)} style={({ pressed }) => [styles.copyBtn, pressed && { opacity: 0.5 }]}>
+        <Feather name="copy" size={17} color={C.text3} />
+      </Pressable>
       <DelBtn onPress={onDelete} />
     </PressRow>
   );
 }
 
-export function SongRow({ song, pl, fav, favColor, onPress, onLongPress, onDelete, handle }: {
-  song: Song; pl?: Playlist; fav: boolean; favColor?: string; onPress: () => void; onLongPress: () => void; onDelete: () => void; handle?: ReactNode;
+export function SongRow({ song, pl, fav, favColor, onPress, onLongPress, onDelete, handle, size = 0 }: {
+  song: Song; pl?: Playlist; fav: boolean; favColor?: string; onPress: () => void; onLongPress: () => void; onDelete: () => void; handle?: ReactNode; size?: number;
 }) {
-  const big = useBigRows();
-  const { cover } = useGrid();
-  if (big) return (
-    <PressRow kind="song" big={cover} onPress={onPress} onLongPress={onLongPress} handle={handle} side={<DelBtn onPress={onDelete} />}>
+  const cols = size === 2 ? 1 : 2;
+  const { cover } = useGrid(cols);
+  if (size) return (
+    <PressRow kind="song" big={{ cover, cols }} onPress={onPress} onLongPress={onLongPress} handle={handle} side={<BigDel cols={cols} onPress={onDelete} />}>
       <SongCover song={song} pl={pl} size={cover} radius={14} />
       <View style={[styles.bigInfo, { width: cover, flexDirection: 'row' }]}>
         <View style={styles.bigHeart}>
@@ -145,6 +146,18 @@ function DelBtn({ onPress }: { onPress: () => void }) {
   );
 }
 
+/** Кружок со значком внутри картинки крупного ярлыка */
+function DotBtn({ cols, onPress, children }: { cols: number; onPress: () => void; children: ReactNode }) {
+  return (
+    <Pressable hitSlop={6} onPress={guard(onPress)} style={({ pressed }) => [dotStyle(cols), pressed && { opacity: 0.6, transform: [{ scale: 1.1 }] }]}>
+      {children}
+    </Pressable>
+  );
+}
+const BigDel = ({ cols, onPress }: { cols: number; onPress: () => void }) => (
+  <DotBtn cols={cols} onPress={onPress}><Text style={{ fontSize: dotSize(cols) * 0.5, lineHeight: dotSize(cols) * 0.62 }}>🗑</Text></DotBtn>
+);
+
 export const Separator = () => <View style={styles.sep} />;
 
 const styles = themed(() => StyleSheet.create({
@@ -153,10 +166,10 @@ const styles = themed(() => StyleSheet.create({
   inner: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingLeft: 20, paddingVertical: 10 },
   handleBox: { paddingRight: 20 },
   // Крупный ярлык: картинка и название слева, столбик значков справа на высоту картинки
-  tile: { flex: 1, flexDirection: 'row', alignItems: 'flex-start', gap: 4 },
   bigInfo: { marginTop: 8 },
   bigHeart: { width: 14, marginRight: 4, alignItems: 'center' },
-  bigSide: { flex: 1, alignItems: 'center', justifyContent: 'space-between' },
+  bigSide: { position: 'absolute', top: 0, right: 0, alignItems: 'center', justifyContent: 'space-between' },
+  bigShade: { position: 'absolute', top: 0, left: 0, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.12)' },
   pressed: { backgroundColor: 'rgba(255,255,255,0.06)' },
   info: { flex: 1, minWidth: 0 },
   songInfo: { flex: 1, minWidth: 0, flexDirection: 'row' },
