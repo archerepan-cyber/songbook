@@ -2,9 +2,10 @@
 // когда строку тащат за «≡» к краю экрана. Замена обычному ScrollView
 // на экранах со списками. Всё сделано обычными средствами, без анимаций.
 
-import { createContext, useContext, useMemo, useRef, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { ScrollView, View, type ScrollViewProps } from 'react-native';
 import { SwipeScrollView } from '../nav/swipe';
+import { onScrollTop, type Tab } from '../nav/nav';
 
 export type ReorderScrollCtx = {
   /** Сколько сейчас прокручено */
@@ -20,10 +21,16 @@ export type ReorderScrollCtx = {
 const Ctx = createContext<ReorderScrollCtx | null>(null);
 export const useReorderScroll = () => useContext(Ctx);
 
-export function ReorderScrollView({ bottomInset = 0, children, onScroll, ...rest }: ScrollViewProps & {
+export function ReorderScrollView({ bottomInset = 0, topTab, children, onScroll, ...rest }: ScrollViewProps & {
   bottomInset?: number; children: ReactNode;
+  /** Вкладка этого списка: повторное нажатие её значка внизу — прокрутка в начало */
+  topTab?: Tab;
 }) {
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  useEffect(() => {
+    if (!topTab) return;
+    return onScrollTop((t) => { if (t === topTab) scroll.current?.scrollTo({ y: 0, animated: true }); });
+  }, [topTab]);
   const box = useRef<React.ComponentRef<typeof View>>(null);
   const off = useRef(0);
   const contentH = useRef(0);

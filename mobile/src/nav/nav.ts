@@ -30,7 +30,12 @@ export const useIsScreen = (s: Screen | null) => useSyncExternalStore(subscribe,
 /** Какая вкладка подсвечена внизу. */
 export const tabOf = (s: Screen): Tab => (s === 'songs' || s === 'detail' ? 'pl' : s);
 
+// Нажали значок вкладки, на которой уже стоишь, — её список едет в начало
+const topSubs = new Set<(tab: Tab) => void>();
+export function onScrollTop(fn: (tab: Tab) => void) { topSubs.add(fn); return () => { topSubs.delete(fn); }; }
+
 export function openTab(tab: Tab) {
+  if (nav.screen === tab) { topSubs.forEach((f) => f(tab)); return; }
   set({ screen: tab, playlistId: null, songId: null, preview: null });
 }
 

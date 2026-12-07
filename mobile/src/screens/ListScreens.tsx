@@ -92,7 +92,7 @@ export function PlaylistsScreen() {
       <Header title="Плейлисты" right={<AddButton onPress={() => openSheet({ kind: 'addChoice' })} />}>
         <SearchBar value={q} onChangeText={setQ} />
       </Header>
-      <ReorderScrollView bottomInset={tabInset} contentContainerStyle={{ paddingBottom: pad }} keyboardShouldPersistTaps="handled">
+      <ReorderScrollView topTab="pl" bottomInset={tabInset} contentContainerStyle={{ paddingBottom: pad }} keyboardShouldPersistTaps="handled">
         {list.length ? (
           (() => {
             const cell = (pl: (typeof list)[number], handle?: React.ReactNode) => (
@@ -142,7 +142,7 @@ export function RepertoireScreen() {
       <Header title="Весь репертуар" right={<IconBtn name="copy-outline" onPress={copyRepertoire} />}>
         <SearchBar value={q} onChangeText={setQ} />
       </Header>
-      <ReorderScrollView bottomInset={tabInset} contentContainerStyle={{ paddingBottom: pad }} keyboardShouldPersistTaps="handled">
+      <ReorderScrollView topTab="rep" bottomInset={tabInset} contentContainerStyle={{ paddingBottom: pad }} keyboardShouldPersistTaps="handled">
         {list.length ? <SongList songs={list} reorderKey={null} /> : <Empty icon="🎵" text="Нет песен" />}
       </ReorderScrollView>
     </View>
