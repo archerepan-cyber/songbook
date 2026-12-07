@@ -20,7 +20,7 @@ export function confirmDeleteSong(id: string) {
         const nav = getNav();
         if (nav.screen === 'detail' && nav.songId === id) goBack();
         deleteSong(id);
-        toast('Песня удалена');
+        toast('Песня удалена', 'center');
       },
     },
   ]);
@@ -45,7 +45,7 @@ export function confirmDeletePlaylist(id: string) {
     : (cnt ? `${pluralSongs(cnt)} останутся в репертуаре` : undefined);
   Alert.alert(`Удалить плейлист «${pl.name}»?`, msg, [
     { text: 'Отмена', style: 'cancel' },
-    { text: 'Удалить', style: 'destructive', onPress: () => { deletePlaylist(id); toast('Плейлист удалён'); } },
+    { text: 'Удалить', style: 'destructive', onPress: () => { deletePlaylist(id); toast('Плейлист удалён', 'center'); } },
   ]);
 }
 
