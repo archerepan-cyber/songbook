@@ -3,7 +3,7 @@
 // только ярлык ездит и вбок: встаёт в ту клетку, над которой его отпустили.
 // Все клетки одного размера, поэтому место считается по номеру клетки.
 
-import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from 'react';
 import { View, useWindowDimensions } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
@@ -47,6 +47,20 @@ function targetIndex(f: number, dx: number, dy: number, g: G) {
   const col = Math.max(0, Math.min(g.cols - 1, Math.round((slotX(f, g) + dx) / (g.cellW + GRID_GAP))));
   const row = Math.max(0, Math.min(rows - 1, Math.round((slotY(f, g) + dy) / (g.cellH + GRID_ROW_GAP))));
   return Math.min(g.n - 1, row * g.cols + col);
+}
+
+// ── Картинки только около видимой части ──
+// Ярлыки строятся все (с ≡ и перетаскиванием), а картинка — только у тех, что видно
+// или скоро будет видно (полтора экрана выше и ниже). Иначе при «Больше ×2» iPhone держит
+// в памяти большие картинки всех песен сразу и подвисает.
+type NearStore = { range: [number, number]; subs: Set<() => void> };
+const NearCtx = createContext<{ store: NearStore; row: number } | null>(null);
+const subNear = (st: NearStore) => (f: () => void) => { st.subs.add(f); return () => { st.subs.delete(f); }; };
+/** Рисовать ли картинку ярлыка (вне сетки — всегда да). Перерисовка — только когда ответ меняется. */
+export function useNear() {
+  const c = useContext(NearCtx);
+  const sub = useMemo(() => (c ? subNear(c.store) : () => () => {}), [c]);
+  return useSyncExternalStore(sub, () => !c || (c.row >= c.store.range[0] && c.row <= c.store.range[1]));
 }
 
 type Props<T> = {
@@ -136,10 +150,36 @@ export function ReorderGrid<T>({ cols, items, keyOf, renderCell, onReorder }: Pr
   };
   const sh: Shared = { from, to, dx, dy, extra, onStart, onFinger, onEnd };
 
+  // Какие ряды близко к видимой части
+  const near = useRef<NearStore>({ range: [0, 6], subs: new Set() }).current;
+  const gridY = useRef(0);
+  const offRef = useRef(sc ? sc.getOffset() : 0);
+  const { height: winH } = useWindowDimensions();
+  const rowH = cellH + GRID_ROW_GAP;
+  const updateNear = (off: number) => {
+    offRef.current = off;
+    const vh = (sc && sc.getViewH()) || winH;
+    const top = off - gridY.current;
+    const a = Math.max(0, Math.floor((top - vh * 1.5) / rowH));
+    const b = Math.ceil((top + vh * 2.5) / rowH);
+    if (a === near.range[0] && b === near.range[1]) return;
+    near.range = [a, b];
+    near.subs.forEach((f) => f());
+  };
+  useEffect(() => {
+    updateNear(offRef.current);
+    if (!sc) return;
+    return sc.onPos(updateNear);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sc, rowH]);
+
   return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: GRID_GAP, rowGap: GRID_ROW_GAP, paddingHorizontal: GRID_PAD, paddingTop: 12, paddingBottom: 6 }}>
+    <View
+      onLayout={(e) => { gridY.current = e.nativeEvent.layout.y; updateNear(offRef.current); }}
+      style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: GRID_GAP, rowGap: GRID_ROW_GAP, paddingHorizontal: GRID_PAD, paddingTop: 12, paddingBottom: 6 }}
+    >
       {items.map((item, i) => (
-        <Cell key={ids[i]} index={i} g={g} sh={sh} onDrop={drop} movable={!!onReorder}>
+        <Cell key={ids[i]} index={i} g={g} sh={sh} onDrop={drop} movable={!!onReorder} near={near}>
           {(handle) => renderCell(item, handle)}
         </Cell>
       ))}
@@ -149,8 +189,8 @@ export function ReorderGrid<T>({ cols, items, keyOf, renderCell, onReorder }: Pr
 
 const lift = () => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
 
-function Cell({ index, g, sh, onDrop, movable, children }: {
-  index: number; g: G; sh: Shared; onDrop: (f: number, t: number) => void; movable: boolean;
+function Cell({ index, g, sh, onDrop, movable, near, children }: {
+  index: number; g: G; sh: Shared; onDrop: (f: number, t: number) => void; movable: boolean; near: NearStore;
   children: (handle?: ReactNode) => ReactNode;
 }) {
   const { from, to, dx, dy, extra, onStart, onFinger, onEnd } = sh;
@@ -209,9 +249,11 @@ function Cell({ index, g, sh, onDrop, movable, children }: {
     </GestureDetector>
   ) : undefined;
 
+  const row = Math.floor(index / g.cols);
+  const nearVal = useMemo(() => ({ store: near, row }), [near, row]);
   return (
     <Animated.View style={[{ width: g.cellW, height: g.cellH }, style]}>
-      {children(handle)}
+      <NearCtx.Provider value={nearVal}>{children(handle)}</NearCtx.Provider>
     </Animated.View>
   );
 }

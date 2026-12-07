@@ -12,7 +12,7 @@ import { guard, onSwipeStart } from '../nav/swipe';
 import { useIsScreen, type Screen } from '../nav/nav';
 import { useReorderScroll } from './ReorderScroll';
 import { PlaylistCover, SongCover } from './common';
-import { dotSize, dotStyle, useGrid } from './ReorderGrid';
+import { dotSize, dotStyle, useGrid, useNear } from './ReorderGrid';
 
 /** Лёгкий щелчок на каждый тап по строке */
 const buzz = () => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
@@ -83,7 +83,7 @@ export function PlaylistRow({ pl, count, onPress, onLongPress, onCopy, onDelete,
     <PressRow kind="pl" big={{ cover, cols }} onPress={onPress} onLongPress={onLongPress} handle={handle}
       info={<MarqueeInfo width={cover} onPress={onPress} lines={[[pl.name, styles.plName], ...(desc ? [[desc, styles.sub]] as Line[] : [])]} />}
       side={<><DotBtn cols={cols} onPress={onCopy}><Feather name="copy" size={cols === 1 ? 19 : 16} color="#fff" /></DotBtn><BigDel cols={cols} onPress={onDelete} /></>}>
-      <PlaylistCover pl={pl} size={cover} radius={14} />
+      <BigCover cover={cover} color={pl.color}><PlaylistCover pl={pl} size={cover} radius={14} /></BigCover>
     </PressRow>
   );
   return (
@@ -115,7 +115,7 @@ export function SongRow({ song, pl, fav, favColor, onPress, onLongPress, onDelet
           lines={[[song.title, styles.songName], ...(song.artist ? [[song.artist, [styles.sub, { marginTop: 2 }]]] as Line[] : [])]}
         />
       }>
-      <SongCover song={song} pl={pl} size={cover} radius={14} />
+      <BigCover cover={cover} color={pl?.color}><SongCover song={song} pl={pl} size={cover} radius={14} /></BigCover>
     </PressRow>
   );
   return (
@@ -220,6 +220,13 @@ function MarqueeInfo({ width, lines, left, onPress }: { width: number; lines: Li
       </View>
     </Pressable>
   );
+}
+
+/** Картинка крупного ярлыка: далеко от экрана — просто цветной квадрат (бережём память iPhone) */
+function BigCover({ cover, color, children }: { cover: number; color?: string; children: ReactNode }) {
+  const near = useNear();
+  if (near) return <>{children}</>;
+  return <View style={{ width: cover, height: cover, borderRadius: 14, backgroundColor: color || C.bg4 }} />;
 }
 
 /** Кружок со значком внутри картинки крупного ярлыка */
