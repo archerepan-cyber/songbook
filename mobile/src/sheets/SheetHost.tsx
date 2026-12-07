@@ -1,7 +1,7 @@
 // Все нижние шторки приложения в одном месте
 
 import { useEffect, useRef, useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Keyboard, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 
 import {
@@ -145,11 +145,19 @@ function PlaylistFormSheet({ visible, editId, onCreated }: {
     setName(pl?.name || ''); setDesc(pl?.desc || ''); setImg(pl?.img || '');
   }, [visible, editId]);
 
+  const [busy, setBusy] = useState(false);
   const pick = async () => {
-    const res = await ImagePicker.launchImageLibraryAsync({ ...PICK_FAST, allowsEditing: true, aspect: [1, 1] });
+    if (busy) return;
+    Keyboard.dismiss();
+    const res = await ImagePicker.launchImageLibraryAsync(PICK_FAST);
     if (res.canceled || !res.assets?.[0]) return;
-    const uri = await pickedImageUri(res.assets[0]);
-    if (uri) setImg(uri);
+    setBusy(true);
+    try {
+      const uri = await pickedImageUri(res.assets[0], 600, true);
+      if (uri) setImg(uri);
+    } finally {
+      setBusy(false);
+    }
   };
 
   const save = () => {
@@ -174,7 +182,7 @@ function PlaylistFormSheet({ visible, editId, onCreated }: {
       <Field label="Обложка (фото)">
         {img ? <Image source={{ uri: img }} style={styles.imgPreview} /> : null}
         <Pressable style={[styles.imgBtn, { backgroundColor: t.bg3 }]} onPress={pick}>
-          <Text style={styles.imgBtnTxt}>📷 Выбрать фото из галереи</Text>
+          {busy ? <ActivityIndicator color={C.accent} /> : <Text style={styles.imgBtnTxt}>📷 Выбрать фото из галереи</Text>}
         </Pressable>
       </Field>
       <Buttons onCancel={closeSheet} onSave={save} />
