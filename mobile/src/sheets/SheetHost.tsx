@@ -11,6 +11,7 @@ import {
 import { openSong } from '../nav/nav';
 import { autoFormatLyrics } from '../utils/lyrics';
 import { PICK_FAST, gifStill, isGifAsset, pickedImageUri } from '../utils/pickedImage';
+import { gifThumb } from '../utils/gifThumb';
 import { CropModal, type CropRect, type CropSrc } from '../ui/CropModal';
 import type { ImgCrop } from '../types';
 import { Buttons, CoverImage, Field, Input, PlaylistCover, Sheet } from '../ui/common';
@@ -142,11 +143,12 @@ function PlaylistFormSheet({ visible, editId, onCreated }: {
   const [img, setImg] = useState('');
   const [imgCrop, setImgCrop] = useState<ImgCrop | undefined>(undefined);
   const [imgStill, setImgStill] = useState<string | undefined>(undefined);
+  const [imgThumb, setImgThumb] = useState<string | undefined>(undefined);
 
   useEffect(() => {
     if (!visible) return;
     const pl = getPlaylist(editId);
-    setName(pl?.name || ''); setDesc(pl?.desc || ''); setImg(pl?.img || ''); setImgCrop(pl?.imgCrop); setImgStill(pl?.imgStill);
+    setName(pl?.name || ''); setDesc(pl?.desc || ''); setImg(pl?.img || ''); setImgCrop(pl?.imgCrop); setImgStill(pl?.imgStill); setImgThumb(pl?.imgThumb);
   }, [visible, editId]);
 
   const [busy, setBusy] = useState(false);
@@ -178,7 +180,10 @@ function PlaylistFormSheet({ visible, editId, onCreated }: {
     setImgCrop(whole ? undefined : c);
     if (img.startsWith('data:image/gif')) {
       setBusy(true);
-      try { const still = await gifStill(img, whole ? undefined : c); if (still) setImgStill(still); } finally { setBusy(false); }
+      try {
+        const still = await gifStill(img, whole ? undefined : c); if (still) setImgStill(still);
+        const thumb = await gifThumb(img, whole ? undefined : c); if (thumb) setImgThumb(thumb);
+      } finally { setBusy(false); }
     }
   };
   const finishPick = async (a: ImagePicker.ImagePickerAsset, crop?: CropRect) => {
@@ -193,6 +198,7 @@ function PlaylistFormSheet({ visible, editId, onCreated }: {
       setImg(uri);
       setImgCrop(c);
       setImgStill(gif ? (await gifStill(a.uri, c)) || undefined : undefined);
+      setImgThumb(gif ? (await gifThumb(uri, c)) || undefined : undefined);
     } finally {
       setBusy(false);
     }
@@ -202,11 +208,11 @@ function PlaylistFormSheet({ visible, editId, onCreated }: {
     const n = name.trim();
     if (!n) { toast('Введите название!'); return; }
     if (editId) {
-      updatePlaylist(editId, { name: n, desc: desc.trim(), img, imgCrop, imgStill });
+      updatePlaylist(editId, { name: n, desc: desc.trim(), img, imgCrop, imgStill, imgThumb });
       closeSheet();
       toast('Плейлист обновлён');
     } else {
-      const pl = addPlaylist({ name: n, desc: desc.trim(), img, imgCrop, imgStill });
+      const pl = addPlaylist({ name: n, desc: desc.trim(), img, imgCrop, imgStill, imgThumb });
       closeSheet();
       toast('Плейлист создан: ' + n);
       onCreated?.(pl);

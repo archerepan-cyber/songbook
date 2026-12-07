@@ -1,7 +1,7 @@
 // Строки списков: плейлист и песня
 
 import { createContext, memo, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Animated, Easing, Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle } from 'react-native';
+import { Animated, Easing, Image, Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle } from 'react-native';
 import { sameStyle } from './common';
 import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -12,7 +12,7 @@ import { C, themed } from './theme';
 import { guard, onSwipeStart } from '../nav/swipe';
 import { useIsScreen, type Screen } from '../nav/nav';
 import { useReorderScroll } from './ReorderScroll';
-import { CoverImage, PlaylistCover, SongCover } from './common';
+import { PlaylistCover, SongCover } from './common';
 import { dotSize, dotStyle, useGrid, useNear } from './ReorderGrid';
 
 /** Лёгкий щелчок на каждый тап по строке */
@@ -145,7 +145,7 @@ export function SongRow({ song, pl, fav, favColor, onPress, onLongPress, onDelet
  * поэтому ничего не мигает. Дальше от экрана — только кадр (десятки GIF тормозили листание).
  */
 const LiveSongCover = memo(function LiveSongCover({ song, pl, size, radius }: { song: Song; pl?: Playlist; size: number; radius: number }) {
-  const gif = !!pl?.imgStill && !song.cover;
+  const gif = !!pl?.imgStill && !!pl?.imgThumb && !song.cover;
   const screen = useContext(MarqueeScreenCtx);
   const active = useIsScreen(screen);
   const sc = useReorderScroll();
@@ -181,7 +181,7 @@ const LiveSongCover = memo(function LiveSongCover({ song, pl, size, radius }: { 
       <SongCover song={song} pl={pl} size={size} radius={radius} />
       {near && active ? (
         <View style={StyleSheet.absoluteFill} pointerEvents="none">
-          <CoverImage uri={pl.img} crop={pl.imgCrop} size={size} radius={radius} />
+          <Image source={{ uri: pl.imgThumb }} style={{ width: size, height: size, borderRadius: radius }} />
         </View>
       ) : null}
     </View>

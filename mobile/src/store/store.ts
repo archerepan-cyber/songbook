@@ -9,6 +9,7 @@ import type { AppState, Playlist, Prefs, Song } from '../types';
 import { DEFAULT_STATE, FAV_ID, FAV_NAME } from '../data/defaults';
 import { newId } from '../utils/misc';
 import { gifStill } from '../utils/pickedImage';
+import { gifThumb } from '../utils/gifThumb';
 
 const STORAGE_KEY = 'songbook_state_v1';
 
@@ -65,9 +66,11 @@ function set(next: Partial<AppState>, quiet = false) {
 /** Обложки-GIF, выбранные раньше, получают неподвижный кадр для песен (один раз, в фоне). */
 async function makeGifStills() {
   for (const pl of state.playlists) {
-    if (pl.imgStill || !pl.img.startsWith('data:image/gif')) continue;
-    const still = await gifStill(pl.img, pl.imgCrop);
-    if (still) set({ playlists: state.playlists.map((p) => (p.id === pl.id ? { ...p, imgStill: still } : p)) });
+    if (!pl.img.startsWith('data:image/gif')) continue;
+    const patch: Partial<Playlist> = {};
+    if (!pl.imgThumb) { const t = await gifThumb(pl.img, pl.imgCrop); if (t) patch.imgThumb = t; }
+    if (!pl.imgStill) { const s = await gifStill(pl.img, pl.imgCrop); if (s) patch.imgStill = s; }
+    if (Object.keys(patch).length) set({ playlists: state.playlists.map((p) => (p.id === pl.id ? { ...p, ...patch } : p)) });
   }
 }
 
@@ -149,8 +152,8 @@ export function setFavColor(songId: string, color: string) {
 }
 
 // ── Плейлисты ──
-export function addPlaylist(data: { name: string; desc?: string; img?: string; imgCrop?: Playlist['imgCrop']; imgStill?: string }): Playlist {
-  const pl: Playlist = { id: newId('p'), name: data.name, desc: data.desc || '', emoji: '🎵', color: '#636366', img: data.img || '', ...(data.imgCrop ? { imgCrop: data.imgCrop } : {}), ...(data.imgStill ? { imgStill: data.imgStill } : {}) };
+export function addPlaylist(data: { name: string; desc?: string; img?: string; imgCrop?: Playlist['imgCrop']; imgStill?: string; imgThumb?: string }): Playlist {
+  const pl: Playlist = { id: newId('p'), name: data.name, desc: data.desc || '', emoji: '🎵', color: '#636366', img: data.img || '', ...(data.imgCrop ? { imgCrop: data.imgCrop } : {}), ...(data.imgStill ? { imgStill: data.imgStill } : {}), ...(data.imgThumb ? { imgThumb: data.imgThumb } : {}) };
   set({ playlists: [...state.playlists, pl] });
   return pl;
 }
