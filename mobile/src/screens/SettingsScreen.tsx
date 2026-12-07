@@ -145,8 +145,8 @@ export function SettingsScreen() {
 }
 
 /**
- * «Размер»: Меньше / Больше / Больше ×2. Подсветка сразу едет к нажатому слову (0,2 с —
- * как значок в нижней панели). Списки перестраиваются в фоне (setSize + useDeferredValue
+ * «Размер»: Меньше / Больше / Больше ×2. Подсветка сразу едет к нажатому слову (0,12 с;
+ * быстрее значка в нижней панели). Списки перестраиваются в фоне (setSize + useDeferredValue
  * в ListScreens), поэтому переключатель не ждёт их и не застревает.
  */
 const SIZES = ['Меньше', 'Больше', 'Больше ×2'] as const;
@@ -159,7 +159,7 @@ function SizeToggle() {
   const pick = (next: 0 | 1 | 2) => {
     if (next === on) return;
     setOn(next);
-    Animated.timing(v, { toValue: next, duration: 200, useNativeDriver: true }).start();
+    Animated.timing(v, { toValue: next, duration: 120, useNativeDriver: true }).start();
     setSize(next);
   };
   const cell = (w - 8 - 8) / 3;
