@@ -118,6 +118,13 @@ const NO_WORDS_PART = /^(проигрыш|вступление|интро|аут
 const JUNK_LINE = /^(показать|скрыть|транспон|тональност|аппликатур|автопрокрутк|печать|распечат|поделиться|скачать|аккорды(\s+(для|к|песни))?\s*:?\s*$|комментари|добавить|смотреть|видео|разбор|capo|каподастр|tuning|строй|бой|перебор|ритм|strumming)/i;
 
 const MID_WORD_MARK = new RegExp(`([A-Za-zА-Яа-яЁё])${MARK}+([a-zа-яё])`, 'g');
+/** Служебные строки сайта. Сильные слова — убираем строку всегда (если она короткая);
+ *  слабые (бывают и в песнях: «на бешеной скорости») — только в служебном виде:
+ *  с цифрами, двоеточием или из 1–3 слов («Скорость: 2», «Скорость прокрутки»). */
+const JUNK_STRONG = /(прокрут|автоскрол|autoscroll|шрифт|font\s*size|транспонир|transpose|аппликатур|диаграмм|в\s+избранное|подписаться|распечатать)/i;
+const JUNK_WEAK = /(скорост|speed|тональност|размер|просмотр|рейтинг)/i;
+const isServiceLine = (t: string) =>
+  t.length <= 60 && (JUNK_STRONG.test(t) || (JUNK_WEAK.test(t) && (/[\d:]/.test(t) || t.split(/\s+/).length <= 3)));
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const pushChord = (list: string[], c: string) => {
   const x = c.replace(/^[(|[]+|[)|\],.]+$/g, '');
@@ -155,6 +162,7 @@ export function parsePage(g: PageGrab): Parsed | null {
     if (LABEL_LINE.test(t)) { out.push(`[${cap(t.replace(/[[\]:]/g, '').trim())}]`); continue; }
     if (isChordLine(t)) { t.split(/\s+/).forEach((w) => pushChord(chords, w)); continue; }
     if (JUNK_LINE.test(t) || /^[\d\s.,:;|/\\\-–—_=+*#()]+$/.test(t)) continue;
+    if (isServiceLine(t)) continue;
     // Аккорды прямо в строке: «[Am]Тёплое [C]место»
     const clean = t.replace(/\[([A-H][^\]\s]{0,10})\]/g, (m, c: string) => {
       if (!CHORD_TOKEN_RE.test(c)) return m;
