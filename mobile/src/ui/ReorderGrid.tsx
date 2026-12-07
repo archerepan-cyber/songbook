@@ -172,8 +172,17 @@ function Cell({ index, g, sh, onDrop, movable, children }: {
     .onFinalize(() => {
       scheduleOnRN(onEnd);
       const f = from.value, t = to.value;
-      if (f >= 0 && f !== t) scheduleOnRN(onDrop, f, t);
-      else { from.value = -1; to.value = -1; dx.value = 0; dy.value = 0; }
+      if (f >= 0 && f !== t) {
+        // Ярлык сразу доезжает в свою новую клетку (остальные уже сдвинуты),
+        // а список перестраивается следом — без подвисания на месте броска
+        dx.value = withTiming(slotX(t, g) - slotX(f, g), { duration: 120 });
+        dy.value = withTiming(slotY(t, g) - slotY(f, g), { duration: 120 });
+        scheduleOnRN(onDrop, f, t);
+      } else {
+        // Отпустили на старом месте — плавно возвращаем
+        dx.value = withTiming(0, { duration: 120 });
+        dy.value = withTiming(0, { duration: 120 }, () => { from.value = -1; to.value = -1; });
+      }
     });
 
   const style = useAnimatedStyle(() => {
