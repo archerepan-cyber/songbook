@@ -149,7 +149,8 @@ function DelBtn({ onPress }: { onPress: () => void }) {
 type Line = [string, StyleProp<TextStyle>];
 const MQ_SPEED = 30;   // бегущая строка: пикселей в секунду
 const MQ_GAP = 40;     // промежуток между концом текста и его началом, которое выплывает следом
-const MQ_PAUSE = 1500; // в начальном положении текст стоит, чтобы его можно было прочитать
+const MQ_PAUSE = 1500; // после каждого круга текст стоит в начальном положении, чтобы его можно было прочитать
+const MQ_START = 300;  // после остановки прокрутки (или открытия экрана) строка трогается почти сразу
 
 /** Какой экран рисует списки (ListScreens): бегущие строки крутятся, только пока он открыт. */
 export const MarqueeScreenCtx = createContext<Screen | null>(null);
@@ -194,11 +195,14 @@ function MarqueeImpl({ text, style }: { text: string; style: StyleProp<TextStyle
     x.setValue(0);
     if (!run) return;
     const dist = over + MQ_GAP;
-    const a = Animated.loop(Animated.sequence([
-      Animated.delay(MQ_PAUSE),
-      Animated.timing(x, { toValue: -dist, duration: (dist / MQ_SPEED) * 1000, easing: Easing.linear, useNativeDriver: true }),
-      Animated.timing(x, { toValue: 0, duration: 0, useNativeDriver: true }),
-    ]));
+    const a = Animated.sequence([
+      Animated.delay(MQ_START),
+      Animated.loop(Animated.sequence([
+        Animated.timing(x, { toValue: -dist, duration: (dist / MQ_SPEED) * 1000, easing: Easing.linear, useNativeDriver: true }),
+        Animated.timing(x, { toValue: 0, duration: 0, useNativeDriver: true }),
+        Animated.delay(MQ_PAUSE),
+      ])),
+    ]);
     a.start();
     return () => a.stop();
   }, [run, over, x]);
