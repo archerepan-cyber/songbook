@@ -11,9 +11,7 @@ import { C, themed } from './theme';
 import { guard, onSwipeStart } from '../nav/swipe';
 import { PlaylistCover, SongCover } from './common';
 import { useBigRows } from '../store/store';
-
-/** Обложка крупного ярлыка («Настройки → Размер → Больше») */
-const BIG = 160;
+import { useGrid } from './ReorderGrid';
 
 /** Лёгкий щелчок на каждый тап по строке */
 const buzz = () => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
@@ -26,7 +24,7 @@ const click = () => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch
  */
 function PressRow({ kind, onPress, onLongPress, handle, children, big, side }: {
   kind: 'song' | 'pl'; onPress: () => void; onLongPress: () => void; handle?: ReactNode; children: ReactNode;
-  big?: boolean; side?: ReactNode;
+  big?: number; side?: ReactNode; // big — размер картинки крупного ярлыка
 }) {
   const v = useRef(new Animated.Value(0)).current; // 0 — отпущено, 1 — нажато
   const go = (to: number) => Animated.timing(v, {
@@ -40,14 +38,14 @@ function PressRow({ kind, onPress, onLongPress, handle, children, big, side }: {
   const pressOut = () => { unsub.current?.(); unsub.current = null; go(0); };
   const press = { onPress: guard(() => { click(); onPress(); }), onLongPress: guard(() => { buzz(); onLongPress(); }), delayLongPress: 500, onPressIn: pressIn, onPressOut: pressOut };
   const shade = kind === 'song' ? <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.pressed, { opacity: v }]} /> : null;
-  // Крупный ярлык: картинка, под ней название; справа столбиком ≡, копировать, удалить
+  // Крупный ярлык (по два в ряд): картинка, под ней название; справа столбиком ≡, копировать, удалить
   if (big) return (
-    <View style={styles.row}>
+    <View style={styles.tile}>
       {shade}
-      <Pressable style={styles.flex} {...press}>
-        <Animated.View style={[styles.bigInner, { opacity, transform: [{ scale }] }]}>{children}</Animated.View>
+      <Pressable {...press}>
+        <Animated.View style={{ opacity, transform: [{ scale }] }}>{children}</Animated.View>
       </Pressable>
-      <View style={styles.bigSide}>
+      <View style={[styles.bigSide, { height: big }]}>
         {handle}
         {side}
       </View>
@@ -73,17 +71,18 @@ export function PlaylistRow({ pl, count, onPress, onLongPress, onCopy, onDelete,
 }) {
   const desc = [pl.desc, count ? pluralSongs(count) : ''].filter(Boolean).join(' · ');
   const big = useBigRows();
+  const { cover } = useGrid();
   const copyBtn = (
     <Pressable hitSlop={6} onPress={guard(onCopy)} style={({ pressed }) => [styles.copyBtn, pressed && { opacity: 0.5 }]}>
       <Feather name="copy" size={big ? 20 : 17} color={C.text3} />
     </Pressable>
   );
   if (big) return (
-    <PressRow kind="pl" big onPress={onPress} onLongPress={onLongPress} handle={handle} side={<>{copyBtn}<DelBtn onPress={onDelete} /></>}>
-      <PlaylistCover pl={pl} size={BIG} radius={14} />
-      <View style={styles.bigInfo}>
-        <Text style={styles.plName} numberOfLines={2}>{pl.name}</Text>
-        {desc ? <Text style={styles.sub}>{desc}</Text> : null}
+    <PressRow kind="pl" big={cover} onPress={onPress} onLongPress={onLongPress} handle={handle} side={<>{copyBtn}<DelBtn onPress={onDelete} /></>}>
+      <PlaylistCover pl={pl} size={cover} radius={14} />
+      <View style={[styles.bigInfo, { width: cover }]}>
+        <Text style={styles.plName} numberOfLines={1}>{pl.name}</Text>
+        {desc ? <Text style={styles.sub} numberOfLines={1}>{desc}</Text> : null}
       </View>
     </PressRow>
   );
@@ -104,16 +103,17 @@ export function SongRow({ song, pl, fav, favColor, onPress, onLongPress, onDelet
   song: Song; pl?: Playlist; fav: boolean; favColor?: string; onPress: () => void; onLongPress: () => void; onDelete: () => void; handle?: ReactNode;
 }) {
   const big = useBigRows();
+  const { cover } = useGrid();
   if (big) return (
-    <PressRow kind="song" big onPress={onPress} onLongPress={onLongPress} handle={handle} side={<DelBtn onPress={onDelete} />}>
-      <SongCover song={song} pl={pl} size={BIG} radius={14} />
-      <View style={[styles.songInfo, styles.bigInfo]}>
+    <PressRow kind="song" big={cover} onPress={onPress} onLongPress={onLongPress} handle={handle} side={<DelBtn onPress={onDelete} />}>
+      <SongCover song={song} pl={pl} size={cover} radius={14} />
+      <View style={[styles.bigInfo, { width: cover, flexDirection: 'row' }]}>
         <View style={styles.bigHeart}>
           {fav ? <Text style={[styles.songName, { color: favColor || C.text }]}>♥</Text> : null}
         </View>
         <View style={styles.info}>
-          <Text style={styles.songName} numberOfLines={2}>{song.title}</Text>
-          {song.artist ? <Text style={[styles.sub, { marginTop: 2 }]}>{song.artist}</Text> : null}
+          <Text style={styles.songName} numberOfLines={1}>{song.title}</Text>
+          {song.artist ? <Text style={[styles.sub, { marginTop: 2 }]} numberOfLines={1}>{song.artist}</Text> : null}
         </View>
       </View>
     </PressRow>
@@ -152,12 +152,11 @@ const styles = themed(() => StyleSheet.create({
   flex: { flex: 1 },
   inner: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingLeft: 20, paddingVertical: 10 },
   handleBox: { paddingRight: 20 },
-  // Крупный ярлык: отступ слева 20, картинка, под ней название
-  bigInner: { paddingLeft: 20, paddingTop: 12, paddingBottom: 12, alignItems: 'flex-start' },
-  bigInfo: { flex: 0, marginTop: 10, alignSelf: 'stretch', paddingRight: 8 },
-  bigHeart: { width: 14, marginRight: 6, alignItems: 'center' },
-  // Столбик значков вдоль правого края — на высоту картинки, сверху вниз
-  bigSide: { alignSelf: 'flex-start', height: BIG + 24, paddingTop: 12, paddingBottom: 12, paddingRight: 20, paddingLeft: 12, alignItems: 'center', justifyContent: 'space-between' },
+  // Крупный ярлык: картинка и название слева, столбик значков справа на высоту картинки
+  tile: { flex: 1, flexDirection: 'row', alignItems: 'flex-start', gap: 4 },
+  bigInfo: { marginTop: 8 },
+  bigHeart: { width: 14, marginRight: 4, alignItems: 'center' },
+  bigSide: { flex: 1, alignItems: 'center', justifyContent: 'space-between' },
   pressed: { backgroundColor: 'rgba(255,255,255,0.06)' },
   info: { flex: 1, minWidth: 0 },
   songInfo: { flex: 1, minWidth: 0, flexDirection: 'row' },

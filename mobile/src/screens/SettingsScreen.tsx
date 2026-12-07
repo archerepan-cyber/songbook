@@ -1,7 +1,7 @@
 // «Настройки»: фон приложения и цвета с фото
 
-import { useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Alert, Animated, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { NoSwipe, SwipeScrollView } from '../nav/swipe';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Slider from '@react-native-community/slider';
@@ -67,16 +67,7 @@ export function SettingsScreen() {
       <Header title="Настройки" />
       <SwipeScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 16, paddingBottom: insets.bottom + TAB_H + 20 }}>
         <SectionLabel style={styles.label}>Размер</SectionLabel>
-        <View style={[styles.seg, { backgroundColor: theme.bg3 }]}>
-          {([[false, 'Меньше'], [true, 'Больше']] as const).map(([v, t]) => {
-            const on = !!app.prefs.big === v;
-            return (
-              <Pressable key={t} onPress={() => setPrefs({ big: v })} style={[styles.segBtn, on && { backgroundColor: theme.bg4 }]}>
-                <Text style={[styles.btnTxt, { color: on ? C.text : C.text3, fontWeight: on ? '600' : '400' }]}>{t}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
+        <SizeToggle big={!!app.prefs.big} />
 
         <SectionLabel style={styles.label}>Фон приложения</SectionLabel>
         <View style={styles.presets}>
@@ -153,11 +144,47 @@ export function SettingsScreen() {
   );
 }
 
+/**
+ * «Размер»: Меньше / Больше. Подсветка сразу едет к нажатому слову (0,2 с — как значок
+ * в нижней панели), а ярлыки перестраиваются, когда она доехала: перерисовка списков
+ * в момент нажатия задерживала отклик.
+ */
+function SizeToggle({ big }: { big: boolean }) {
+  const theme = useTheme();
+  const [on, setOn] = useState(big);
+  const [w, setW] = useState(0);
+  const v = useRef(new Animated.Value(big ? 1 : 0)).current;
+  useEffect(() => { setOn(big); v.setValue(big ? 1 : 0); }, [big, v]);
+  const pick = (next: boolean) => {
+    if (next === on) return;
+    setOn(next);
+    Animated.timing(v, { toValue: next ? 1 : 0, duration: 200, useNativeDriver: true })
+      .start(({ finished }) => { if (finished) setPrefs({ big: next }); });
+  };
+  const half = (w - 8 - 4) / 2;
+  return (
+    <View style={[styles.seg, { backgroundColor: theme.bg3 }]} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
+      {w ? (
+        <Animated.View
+          pointerEvents="none"
+          style={[styles.segPill, { width: half, backgroundColor: theme.bg4, transform: [{ translateX: v.interpolate({ inputRange: [0, 1], outputRange: [0, half + 4] }) }] }]}
+        />
+      ) : null}
+      {([[false, 'Меньше'], [true, 'Больше']] as const).map(([val, t]) => (
+        <Pressable key={t} onPress={() => pick(val)} style={styles.segBtn}>
+          <Text style={[styles.btnTxt, { color: on === val ? C.text : C.text3, fontWeight: on === val ? '600' : '400' }]}>{t}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
 const styles = themed(() => StyleSheet.create({
   root: { flex: 1 },
   label: { marginBottom: 12 },
   seg: { flexDirection: 'row', borderRadius: 14, padding: 4, gap: 4, marginBottom: 24 },
   segBtn: { flex: 1, alignItems: 'center', borderRadius: 10, paddingVertical: 10 },
+  segPill: { position: 'absolute', left: 4, top: 4, bottom: 4, borderRadius: 10 },
   presets: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 16 },
   preset: { width: 44, height: 44, borderRadius: 12, borderWidth: 2, borderColor: C.sep },
   presetActive: { borderColor: C.accent },

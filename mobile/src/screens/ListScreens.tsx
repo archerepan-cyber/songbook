@@ -13,6 +13,7 @@ import { openSheet } from '../sheets/sheets';
 import { AddButton, Empty, Header, IconBtn, SearchBar, SectionLabel } from '../ui/common';
 import { PlaylistRow, SongRow } from '../ui/Rows';
 import { ReorderList } from '../ui/ReorderList';
+import { ReorderGrid } from '../ui/ReorderGrid';
 import { ReorderScrollView } from '../ui/ReorderScroll';
 import { confirmDeletePlaylist, confirmDeleteSong, confirmUnfav, copyPlaylist, copyRepertoire } from '../ui/actions';
 import { TAB_H, useTheme } from '../ui/theme';
@@ -35,6 +36,7 @@ function useTabInset() {
 /** Список песен с перетаскиванием. Общий для репертуара, плейлиста и «без плейлиста». */
 function SongList({ songs, reorderKey }: { songs: Song[]; reorderKey: string | null | false }) {
   const s = useAppState();
+  const big = !!s.prefs.big;
   const row = (song: Song, handle?: React.ReactNode) => (
     <SongRow
       song={song}
@@ -45,6 +47,15 @@ function SongList({ songs, reorderKey }: { songs: Song[]; reorderKey: string | n
       onLongPress={() => openSheet({ kind: 'songActions', songId: song.id })}
       onDelete={() => (reorderKey === FAV_ID ? confirmUnfav(song.id) : confirmDeleteSong(song.id))}
       handle={handle}
+    />
+  );
+  // «Размер → Больше»: ярлыки по два в ряд
+  if (big) return (
+    <ReorderGrid
+      items={songs}
+      keyOf={(x) => x.id}
+      renderCell={(x, handle) => row(x, handle)}
+      onReorder={reorderKey === false ? undefined : (ids) => reorderSongs(ids, reorderKey)}
     />
   );
   if (reorderKey === false) return <View>{songs.map((x) => <View key={x.id}>{row(x)}</View>)}</View>;
@@ -78,11 +89,8 @@ export function PlaylistsScreen() {
       </Header>
       <ReorderScrollView bottomInset={tabInset} contentContainerStyle={{ paddingBottom: pad }} keyboardShouldPersistTaps="handled">
         {list.length ? (
-          <ReorderList
-            items={list}
-            keyOf={(p) => p.id}
-            onReorder={reorderPlaylists}
-            renderRow={(pl, handle) => (
+          (() => {
+            const cell = (pl: (typeof list)[number], handle?: React.ReactNode) => (
               <PlaylistRow
                 pl={pl}
                 count={playlistSongs(s, pl).length}
@@ -92,8 +100,12 @@ export function PlaylistsScreen() {
                 onDelete={() => confirmDeletePlaylist(pl.id)}
                 handle={handle}
               />
-            )}
-          />
+            );
+            // «Размер → Больше»: ярлыки по два в ряд
+            return s.prefs.big
+              ? <ReorderGrid items={list} keyOf={(p) => p.id} onReorder={reorderPlaylists} renderCell={cell} />
+              : <ReorderList items={list} keyOf={(p) => p.id} onReorder={reorderPlaylists} renderRow={cell} />;
+          })()
         ) : <Empty icon="📋" text="Нет плейлистов" />}
 
         {loose.length ? (
