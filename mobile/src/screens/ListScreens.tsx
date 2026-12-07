@@ -1,6 +1,7 @@
 // Экраны со списками: «Плейлисты», «Весь репертуар», песни одного плейлиста
 
-import { useDeferredValue, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
+import { isSwiping } from '../nav/swipe';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -34,10 +35,29 @@ function useTabInset() {
 }
 
 /** Список песен с перетаскиванием. Общий для репертуара, плейлиста и «без плейлиста». */
-function SongList({ songs, reorderKey }: { songs: Song[]; reorderKey: string | null | false }) {
+/**
+ * Размер ярлыков для одного экрана. После переключения в «Настройках» экраны
+ * перестраиваются по очереди (у каждого своя задержка), а пока листают вкладки —
+ * ждут: одна большая перестройка всех списков сразу подвешивала ленту вкладок.
+ */
+function useAppliedSize(delay: number) {
+  const want = useSize();
+  const [size, setSize] = useState(want);
+  useEffect(() => {
+    if (want === size) return;
+    let t: ReturnType<typeof setTimeout>;
+    const tryApply = () => {
+      if (isSwiping()) { t = setTimeout(tryApply, 250); return; }
+      setSize(want);
+    };
+    t = setTimeout(tryApply, delay);
+    return () => clearTimeout(t);
+  }, [want, size, delay]);
+  return size;
+}
+
+function SongList({ songs, reorderKey, size }: { songs: Song[]; reorderKey: string | null | false; size: number }) {
   const s = useAppState();
-  // Новый размер ярлыков рисуется «в фоне» (useDeferredValue): нажатия не ждут, пока перестроятся все песни
-  const size = useDeferredValue(useSize());
   const row = (song: Song, handle?: React.ReactNode) => (
     <SongRow
       song={song}
@@ -76,7 +96,7 @@ function SongList({ songs, reorderKey }: { songs: Song[]; reorderKey: string | n
 export function PlaylistsScreen() {
   useTheme(); // перерисовать при смене палитры (экран обёрнут в memo)
   const s = useAppState();
-  const size = useDeferredValue(useSize());
+  const size = useAppliedSize(150);
   const [q, setQ] = useState('');
   const tabInset = useTabInset();
   const pad = useBottomPad();
@@ -117,7 +137,7 @@ export function PlaylistsScreen() {
         {loose.length ? (
           <>
             <SectionLabel style={styles.section}>Песни без плейлиста</SectionLabel>
-            <SongList songs={loose} reorderKey={false} />
+            <SongList songs={loose} reorderKey={false} size={size} />
           </>
         ) : null}
       </ReorderScrollView>
@@ -130,6 +150,7 @@ export function PlaylistsScreen() {
 export function RepertoireScreen() {
   useTheme(); // перерисовать при смене палитры (экран обёрнут в memo)
   const s = useAppState();
+  const size = useAppliedSize(700);
   const [q, setQ] = useState('');
   const tabInset = useTabInset();
   const pad = useBottomPad(70);
@@ -143,7 +164,7 @@ export function RepertoireScreen() {
         <SearchBar value={q} onChangeText={setQ} />
       </Header>
       <ReorderScrollView topTab="rep" bottomInset={tabInset} contentContainerStyle={{ paddingBottom: pad }} keyboardShouldPersistTaps="handled">
-        {list.length ? <SongList songs={list} reorderKey={null} /> : <Empty icon="🎵" text="Нет песен" />}
+        {list.length ? <SongList songs={list} reorderKey={null} size={size} /> : <Empty icon="🎵" text="Нет песен" />}
       </ReorderScrollView>
     </View>
     </MarqueeScreenCtx.Provider>
@@ -154,6 +175,7 @@ export function RepertoireScreen() {
 export function SongsScreen({ playlistId }: { playlistId: string }) {
   useTheme(); // перерисовать при смене палитры (экран обёрнут в memo)
   const s = useAppState();
+  const size = useAppliedSize(1200);
   const [q, setQ] = useState('');
   const tabInset = useTabInset();
   const pad = useBottomPad(70);
@@ -173,7 +195,7 @@ export function SongsScreen({ playlistId }: { playlistId: string }) {
         <SearchBar value={q} onChangeText={setQ} />
       </Header>
       <ReorderScrollView bottomInset={tabInset} contentContainerStyle={{ paddingBottom: pad }} keyboardShouldPersistTaps="handled">
-        {list.length ? <SongList songs={list} reorderKey={pl?.id ?? null} /> : <Empty icon="🎵" text="Нет песен. Нажмите Add!" />}
+        {list.length ? <SongList songs={list} reorderKey={pl?.id ?? null} size={size} /> : <Empty icon="🎵" text="Нет песен. Нажмите Add!" />}
       </ReorderScrollView>
     </View>
     </MarqueeScreenCtx.Provider>

@@ -48,6 +48,8 @@ export function markSwipe(on: boolean) {
   if (on) swipeStartSubs.forEach((f) => f());
   else swipeEndedAt = Date.now();
 }
+/** Листают ли сейчас экраны (или только что отпустили — лента ещё доезжает) */
+export const isSwiping = () => swiping || Date.now() - swipeEndedAt < 500;
 let pressBlockedUntil = 0;
 /** После удержания строки отпускание пальца не должно открыть песню. */
 export const suppressPress = (ms = 400) => { pressBlockedUntil = Date.now() + ms; };

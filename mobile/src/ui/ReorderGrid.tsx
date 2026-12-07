@@ -3,7 +3,7 @@
 // только ярлык ездит и вбок: встаёт в ту клетку, над которой его отпустили.
 // Все клетки одного размера, поэтому место считается по номеру клетки.
 
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { View, useWindowDimensions } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
@@ -136,45 +136,13 @@ export function ReorderGrid<T>({ cols, items, keyOf, renderCell, onReorder }: Pr
   };
   const sh: Shared = { from, to, dx, dy, extra, onStart, onFinger, onEnd };
 
-  // ── Строим только ярлыки около видимой части: экран выше и два ниже ──
-  // Остальные — пустые места того же размера (клетки одинаковые, поэтому
-  // всё стоит на своих местах). Иначе после смены размера iPhone строит
-  // сразу все ярлыки репертуара и подвисает, а лента вкладок застревает.
-  const { height: winH } = useWindowDimensions();
-  const gridY = useRef(0);
-  const offRef = useRef(sc ? sc.getOffset() : 0);
-  const rowH = cellH + GRID_ROW_GAP;
-  const calc = (off: number): [number, number] => {
-    const vh = (sc && sc.getViewH()) || winH;
-    const top = off - gridY.current;
-    return [Math.max(0, Math.floor((top - vh) / rowH)), Math.ceil((top + vh * 2) / rowH)];
-  };
-  const [range, setRange] = useState<[number, number]>(() => calc(offRef.current));
-  const update = (off: number) => {
-    offRef.current = off;
-    const r = calc(off);
-    setRange((p) => (p[0] === r[0] && p[1] === r[1] ? p : r));
-  };
-  useEffect(() => {
-    if (!sc) return;
-    return sc.onPos(update);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sc, rowH]);
-
   return (
-    <View
-      onLayout={(e) => { gridY.current = e.nativeEvent.layout.y; update(offRef.current); }}
-      style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: GRID_GAP, rowGap: GRID_ROW_GAP, paddingHorizontal: GRID_PAD, paddingTop: 12, paddingBottom: 6 }}
-    >
-      {items.map((item, i) => {
-        const row = Math.floor(i / cols);
-        if (sc && (row < range[0] || row > range[1])) return <View key={ids[i]} style={{ width: cellW, height: cellH }} />;
-        return (
-          <Cell key={ids[i]} index={i} g={g} sh={sh} onDrop={drop} movable={!!onReorder}>
-            {(handle) => renderCell(item, handle)}
-          </Cell>
-        );
-      })}
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: GRID_GAP, rowGap: GRID_ROW_GAP, paddingHorizontal: GRID_PAD, paddingTop: 12, paddingBottom: 6 }}>
+      {items.map((item, i) => (
+        <Cell key={ids[i]} index={i} g={g} sh={sh} onDrop={drop} movable={!!onReorder}>
+          {(handle) => renderCell(item, handle)}
+        </Cell>
+      ))}
     </View>
   );
 }
