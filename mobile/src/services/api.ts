@@ -34,3 +34,37 @@ export async function findCover(artist: string, title: string, size = 600): Prom
     return '';
   }
 }
+
+type ItunesHit = { trackName?: string; artistName?: string };
+
+const norm = (s: string) => s.toLowerCase().replace(/ё/g, 'е').replace(/[^a-zа-я0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+/** Убираем из официального названия приписки «(Remastered 2011)», «- Live», «[feat. …]». */
+const cleanTitle = (t: string) => t.replace(/\s*[([][^)\]]*(remaster|live|version|edit|mix|feat|ft\.|mono|stereo|deluxe|bonus|acoustic|demo)[^)\]]*[)\]]/gi, '').replace(/\s+-\s+(live|remaster(ed)?|single version).*$/i, '').trim();
+
+/**
+ * Официальные название и исполнитель из каталога Apple (iTunes Search, бесплатно, без ключа).
+ * hint — «исполнитель название» как удалось понять со страницы. Берём первый результат,
+ * у которого название или исполнитель совпадает хотя бы словом с подсказкой. null — не нашли.
+ */
+export async function officialName(hint: string): Promise<{ title: string; artist: string } | null> {
+  const q = hint.trim();
+  if (!q) return null;
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 5000);
+  try {
+    const r = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(q)}&media=music&entity=song&limit=8`, { signal: ctl.signal });
+    const d = await r.json();
+    const hits: ItunesHit[] = Array.isArray(d?.results) ? d.results : [];
+    const words = new Set(norm(q).split(' ').filter((w) => w.length > 2));
+    const hit = hits.find((h) => {
+      const t = norm(cleanTitle(h.trackName || '')).split(' ');
+      const a = norm(h.artistName || '').split(' ');
+      return t.some((w) => w.length > 2 && words.has(w)) && (a.some((w) => w.length > 1 && words.has(w)) || t.filter((w) => words.has(w)).length >= 2);
+    });
+    return hit?.trackName ? { title: cleanTitle(hit.trackName), artist: hit.artistName || '' } : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}

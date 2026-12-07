@@ -12,7 +12,8 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { getSong, updateSong } from '../store/store';
 import { autoFormatLyrics } from '../utils/lyrics';
-import { PAGE_GRAB_JS, isSearchPage, parsePage, type PageGrab, type Taken } from '../utils/chordImport';
+import { PAGE_GRAB_JS, guessFromHeading, isSearchPage, parsePage, type PageGrab, type Taken } from '../utils/chordImport';
+import { officialName } from '../services/api';
 import { C, useTheme, themed } from './theme';
 import { toast } from './Toast';
 
@@ -135,18 +136,31 @@ export function WebSearchHost() {
     }
     setBusy(true);
     web.current?.injectJavaScript(PAGE_GRAB_JS);
-    setTimeout(() => setBusy(false), 4000); // страница не ответила — кнопка снова работает
+    setTimeout(() => setBusy(false), 9000); // страница не ответила — кнопка снова работает
   };
 
-  const onMessage = (e: WebViewMessageEvent) => {
-    setBusy(false);
+  const onMessage = async (e: WebViewMessageEvent) => {
     let g: PageGrab;
-    try { g = JSON.parse(e.nativeEvent.data); } catch { return; }
-    const t = parsePage(g);
-    if (!t) {
+    try { g = JSON.parse(e.nativeEvent.data); } catch { setBusy(false); return; }
+    const p = parsePage(g);
+    if (!p) {
+      setBusy(false);
       say('Не нашёл текст песни на этой странице.\nВыделите текст пальцем и нажмите «Забрать» ещё раз', 4200);
       return;
     }
+    // Официальные название и исполнитель — из каталога Apple; не нашлось — как на сайте
+    const guess = guessFromHeading(g);
+    const off = await officialName(guess.hint);
+    setBusy(false);
+    if (req !== r) return;   // пока искали — браузер закрыли
+    const t: Taken = {
+      key: p.key,
+      lyrics: p.lyrics,
+      title: off?.title || guess.title,
+      artist: off?.artist || guess.artist,
+      sure: !!off || guess.fromSite,
+    };
+    if (!p.key) say('Аккордов на странице не нашёл — забрал только текст', 2600);
     if (r?.queue) {
       const id = r.queue[qi];
       const s = getSong(id);
