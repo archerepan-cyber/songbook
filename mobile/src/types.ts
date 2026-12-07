@@ -27,6 +27,8 @@ export type Playlist = {
   /** Для обложки-GIF: маленькая (~128 px) обрезанная копия с анимацией — для строк песен
    *  и мелких обложек. Исходник в каждой строке съедал память (iOS закрывала приложение). */
   imgThumb?: string;
+  /** По какой рамке сделаны imgThumb/imgStill (JSON imgCrop) — не совпадает с imgCrop → переделать. */
+  imgCopiesKey?: string;
 };
 
 export type ImgCrop = { x: number; y: number; w: number; h: number };

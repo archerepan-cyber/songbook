@@ -10,8 +10,8 @@ import {
 } from '../store/store';
 import { openSong } from '../nav/nav';
 import { autoFormatLyrics } from '../utils/lyrics';
-import { PICK_FAST, gifStill, isGifAsset, pickedImageUri } from '../utils/pickedImage';
-import { gifThumb } from '../utils/gifThumb';
+import { PICK_FAST, isGifAsset, pickedImageUri } from '../utils/pickedImage';
+import { copiesKey, gifCopies } from '../utils/gifThumb';
 import { CropModal, type CropRect, type CropSrc } from '../ui/CropModal';
 import type { ImgCrop } from '../types';
 import { Buttons, CoverImage, Field, Input, PlaylistCover, Sheet } from '../ui/common';
@@ -181,8 +181,8 @@ function PlaylistFormSheet({ visible, editId, onCreated }: {
     if (img.startsWith('data:image/gif')) {
       setBusy(true);
       try {
-        const still = await gifStill(img, whole ? undefined : c); if (still) setImgStill(still);
-        const thumb = await gifThumb(img, whole ? undefined : c); if (thumb) setImgThumb(thumb);
+        const cp = await gifCopies(img, whole ? undefined : c);
+        if (cp.anim && cp.still) { setImgThumb(cp.anim); setImgStill(cp.still); }
       } finally { setBusy(false); }
     }
   };
@@ -197,22 +197,24 @@ function PlaylistFormSheet({ visible, editId, onCreated }: {
         : undefined;
       setImg(uri);
       setImgCrop(c);
-      setImgStill(gif ? (await gifStill(a.uri, c)) || undefined : undefined);
-      setImgThumb(gif ? (await gifThumb(uri, c)) || undefined : undefined);
+      const cp = gif ? await gifCopies(uri, c) : { anim: '', still: '' };
+      setImgStill(cp.still || undefined);
+      setImgThumb(cp.anim || undefined);
     } finally {
       setBusy(false);
     }
   };
 
   const save = () => {
+    if (busy) return;
     const n = name.trim();
     if (!n) { toast('Введите название!'); return; }
     if (editId) {
-      updatePlaylist(editId, { name: n, desc: desc.trim(), img, imgCrop, imgStill, imgThumb });
+      updatePlaylist(editId, { name: n, desc: desc.trim(), img, imgCrop, imgStill, imgThumb, imgCopiesKey: imgThumb ? copiesKey(imgCrop) : undefined });
       closeSheet();
       toast('Плейлист обновлён');
     } else {
-      const pl = addPlaylist({ name: n, desc: desc.trim(), img, imgCrop, imgStill, imgThumb });
+      const pl = addPlaylist({ name: n, desc: desc.trim(), img, imgCrop, imgStill, imgThumb, imgCopiesKey: imgThumb ? copiesKey(imgCrop) : undefined });
       closeSheet();
       toast('Плейлист создан: ' + n);
       onCreated?.(pl);
@@ -244,7 +246,8 @@ function PlaylistFormSheet({ visible, editId, onCreated }: {
           if (recrop) { setRecrop(null); applyRecrop(recrop, r); }
         }}
       />
-      <Buttons onCancel={closeSheet} onSave={save} />
+      {/* Пока готовятся копии обложки-GIF, сохранять рано — сохранились бы старые */}
+      <Buttons onCancel={closeSheet} onSave={save} disabled={busy} saveLabel={busy ? 'Готовлю…' : 'Сохранить'} />
     </Sheet>
   );
 }

@@ -23,17 +23,22 @@ function bytesToB64(bytes: Uint8Array): string {
   return btoa(s);
 }
 
+/** Метка рамки, по которой сделаны копии (Playlist.imgCopiesKey). */
+export const copiesKey = (crop?: ImgCrop) => JSON.stringify(crop || null);
+
 /**
+ * Маленькая копия с анимацией (anim) и неподвижный первый кадр (still), обе обрезаны по рамке.
  * dataUri — data:image/gif;base64,…; crop — рамка в долях (нет — квадрат из середины).
- * Возвращает data:image/gif;base64,… или '' (не получилось — тогда строки покажут неподвижный кадр).
+ * Не получилось — пустые строки.
  */
-export async function gifThumb(dataUri: string, crop?: ImgCrop, side = 192): Promise<string> {
+export async function gifCopies(dataUri: string, crop?: ImgCrop, side = 192): Promise<{ anim: string; still: string }> {
+  let still = '';
   try {
     const i = dataUri.indexOf(',');
-    if (i < 0) return '';
+    if (i < 0) return { anim: '', still: '' };
     const gif = parseGIF(b64ToBytes(dataUri.slice(i + 1)).buffer as ArrayBuffer);
     const frames = decompressFrames(gif, true);
-    if (!frames.length) return '';
+    if (!frames.length) return { anim: '', still: '' };
     const W = gif.lsd.width, H = gif.lsd.height;
 
     // Рамка в пикселях исходника
@@ -88,7 +93,14 @@ export async function gifThumb(dataUri: string, crop?: ImgCrop, side = 192): Pro
           rgba[k * 4 + 3] = 255;
         }
         const palette = quantize(rgba, 256);
-        enc.writeFrame(applyPalette(rgba, palette), out, out, { palette, delay: pendingDelay });
+        const idx = applyPalette(rgba, palette);
+        if (!still) {
+          const one = GIFEncoder();
+          one.writeFrame(idx, out, out, { palette });
+          one.finish();
+          still = `data:image/gif;base64,${bytesToB64(one.bytes())}`;
+        }
+        enc.writeFrame(idx, out, out, { palette, delay: pendingDelay });
         pendingDelay = 0;
       }
       // Что сделать с кадром после показа
@@ -106,8 +118,8 @@ export async function gifThumb(dataUri: string, crop?: ImgCrop, side = 192): Pro
       if (f % 8 === 7) await new Promise((r) => setTimeout(r, 0)); // не замораживаем экран
     }
     enc.finish();
-    return `data:image/gif;base64,${bytesToB64(enc.bytes())}`;
+    return { anim: `data:image/gif;base64,${bytesToB64(enc.bytes())}`, still };
   } catch {
-    return '';
+    return { anim: '', still: '' };
   }
 }
