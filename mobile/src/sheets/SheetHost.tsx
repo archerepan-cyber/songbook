@@ -149,7 +149,8 @@ function PlaylistFormSheet({ visible, editId, onCreated }: {
   const pick = async () => {
     if (busy) return;
     Keyboard.dismiss();
-    const res = await ImagePicker.launchImageLibraryAsync(PICK_FAST);
+    // Квадратная рамка iOS — обрезку выбираешь сам. Без base64 и пережатия она отдаёт фото быстро.
+    const res = await ImagePicker.launchImageLibraryAsync({ ...PICK_FAST, allowsEditing: true, aspect: [1, 1] });
     if (res.canceled || !res.assets?.[0]) return;
     setBusy(true);
     try {
