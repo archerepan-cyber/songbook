@@ -36,9 +36,10 @@ function useTabInset() {
 
 /** Список песен с перетаскиванием. Общий для репертуара, плейлиста и «без плейлиста». */
 /**
- * Размер ярлыков для одного экрана. После переключения в «Настройках» экраны
- * перестраиваются по очереди (у каждого своя задержка), а пока листают вкладки —
- * ждут: одна большая перестройка всех списков сразу подвешивала ленту вкладок.
+ * Размер ярлыков для одного экрана. После переключения в «Настройках» все экраны
+ * перестраиваются сразу, пока человек ещё на «Настройках» (иначе, перейдя на вкладку,
+ * он видел, как размер меняется у него на глазах). Если в этот миг листают вкладки —
+ * ждут конца листания: перестройка во время листания подвешивала ленту вкладок.
  */
 function useAppliedSize(delay: number) {
   const want = useSize();
@@ -96,7 +97,7 @@ function SongList({ songs, reorderKey, size }: { songs: Song[]; reorderKey: stri
 export function PlaylistsScreen() {
   useTheme(); // перерисовать при смене палитры (экран обёрнут в memo)
   const s = useAppState();
-  const size = useAppliedSize(150);
+  const size = useAppliedSize(0);
   const [q, setQ] = useState('');
   const tabInset = useTabInset();
   const pad = useBottomPad();
@@ -150,7 +151,7 @@ export function PlaylistsScreen() {
 export function RepertoireScreen() {
   useTheme(); // перерисовать при смене палитры (экран обёрнут в memo)
   const s = useAppState();
-  const size = useAppliedSize(700);
+  const size = useAppliedSize(0);
   const [q, setQ] = useState('');
   const tabInset = useTabInset();
   const pad = useBottomPad(70);
@@ -175,7 +176,7 @@ export function RepertoireScreen() {
 export function SongsScreen({ playlistId }: { playlistId: string }) {
   useTheme(); // перерисовать при смене палитры (экран обёрнут в memo)
   const s = useAppState();
-  const size = useAppliedSize(1200);
+  const size = useAppliedSize(0);
   const [q, setQ] = useState('');
   const tabInset = useTabInset();
   const pad = useBottomPad(70);
