@@ -138,9 +138,10 @@ export function SongRow({ song, pl, fav, favColor, onPress, onLongPress, onDelet
 }
 
 /**
- * Обложка песни. У плейлиста с GIF-обложкой GIF двигается только у видимых строк
- * открытого экрана (проверка при остановке прокрутки, как у бегущей строки);
- * остальные показывают неподвижный кадр — иначе десятки GIF тормозили листание.
+ * Обложка песни. У плейлиста с GIF-обложкой GIF двигается у строк около видимой части
+ * открытого экрана (сама видимая часть + полэкрана сверху и снизу) — и во время прокрутки тоже.
+ * Неподвижный кадр лежит всегда, GIF — поверх него: пока GIF загружается, виден кадр,
+ * поэтому ничего не мигает. Дальше от экрана — только кадр (десятки GIF тормозили листание).
  */
 const LiveSongCover = memo(function LiveSongCover({ song, pl, size, radius }: { song: Song; pl?: Playlist; size: number; radius: number }) {
   const gif = !!pl?.imgStill && !song.cover;
@@ -148,24 +149,37 @@ const LiveSongCover = memo(function LiveSongCover({ song, pl, size, radius }: { 
   const active = useIsScreen(screen);
   const sc = useReorderScroll();
   const box = useRef<React.ComponentRef<typeof View>>(null);
-  const [vis, setVis] = useState(false);
+  const [near, setNear] = useState(false);
   useEffect(() => {
     if (!gif || !sc) return;
-    const look = () => box.current?.measureInWindow((_x: number, y: number, _w: number, h: number) => {
+    let rowY = NaN; // верх строки в координатах списка (не зависит от прокрутки)
+    const check = (off: number) => {
+      if (Number.isNaN(rowY)) return;
       const { top, bottom } = sc.getEdges();
-      const v = h > 0 && y + h > top && y < bottom;
-      setVis((p) => (p === v ? p : v));
+      const margin = (bottom - top) / 2;
+      const y = rowY - off + top;
+      const v = y + size > top - margin && y < bottom + margin;
+      setNear((p) => (p === v ? p : v));
+    };
+    const measure = () => box.current?.measureInWindow((_x: number, y: number, _w: number, h: number) => {
+      if (!h) return;
+      rowY = y - sc.getEdges().top + sc.getOffset();
+      check(sc.getOffset());
     });
-    const t = setTimeout(look, 50);
-    const off = sc.onSettle(look);
-    return () => { clearTimeout(t); off(); };
-  }, [gif, sc]);
-  if (!gif) return <SongCover song={song} pl={pl} size={size} radius={radius} />;
+    const t = setTimeout(measure, 50);
+    const offSettle = sc.onSettle(measure);   // строки могли сдвинуться (удалили, переставили)
+    const offPos = sc.onPos(check);
+    return () => { clearTimeout(t); offSettle(); offPos(); };
+  }, [gif, sc, size]);
+  if (!gif || !pl) return <SongCover song={song} pl={pl} size={size} radius={radius} />;
   return (
-    <View ref={box} collapsable={false}>
-      {vis && active && pl
-        ? <CoverImage uri={pl.img} crop={pl.imgCrop} size={size} radius={radius} />
-        : <SongCover song={song} pl={pl} size={size} radius={radius} />}
+    <View ref={box} collapsable={false} style={{ width: size, height: size }}>
+      <SongCover song={song} pl={pl} size={size} radius={radius} />
+      {near && active ? (
+        <View style={StyleSheet.absoluteFill} pointerEvents="none">
+          <CoverImage uri={pl.img} crop={pl.imgCrop} size={size} radius={radius} />
+        </View>
+      ) : null}
     </View>
   );
 });
