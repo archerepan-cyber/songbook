@@ -60,3 +60,23 @@ export async function pickedImageUri(
 
 /** Опции галереи: файл без base64 и без пережатия — открывается и отдаёт фото быстро. */
 export const PICK_FAST = { mediaTypes: ['images'] as ['images'], quality: 1 };
+
+/**
+ * Неподвижный первый кадр GIF (с рамкой crop, в долях), JPEG ~side px — для песен плейлиста.
+ * '' — не получилось (тогда песни покажут сам GIF, как раньше).
+ */
+export async function gifStill(uri: string, crop?: { x: number; y: number; w: number; h: number }, side = 240): Promise<string> {
+  try {
+    const first = await ImageManipulator.manipulate(uri).renderAsync();
+    const W = first.width, H = first.height;
+    const ctx = ImageManipulator.manipulate(uri);
+    if (crop && W && H) ctx.crop({ originX: Math.round(crop.x * W), originY: Math.round(crop.y * H), width: Math.round(crop.w * W), height: Math.round(crop.h * H) });
+    else if (W && H && W !== H) { const s = Math.min(W, H); ctx.crop({ originX: Math.floor((W - s) / 2), originY: Math.floor((H - s) / 2), width: s, height: s }); }
+    ctx.resize({ width: side, height: side });
+    const img = await ctx.renderAsync();
+    const res = await img.saveAsync({ format: SaveFormat.JPEG, compress: 0.8, base64: true });
+    return res.base64 ? `data:image/jpeg;base64,${res.base64}` : '';
+  } catch {
+    return '';
+  }
+}

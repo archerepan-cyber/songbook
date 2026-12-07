@@ -10,7 +10,7 @@ import {
 } from '../store/store';
 import { openSong } from '../nav/nav';
 import { autoFormatLyrics } from '../utils/lyrics';
-import { PICK_FAST, isGifAsset, pickedImageUri } from '../utils/pickedImage';
+import { PICK_FAST, gifStill, isGifAsset, pickedImageUri } from '../utils/pickedImage';
 import { CropModal, type CropRect } from '../ui/CropModal';
 import type { ImgCrop } from '../types';
 import { Buttons, CoverImage, Field, Input, PlaylistCover, Sheet } from '../ui/common';
@@ -141,11 +141,12 @@ function PlaylistFormSheet({ visible, editId, onCreated }: {
   const [desc, setDesc] = useState('');
   const [img, setImg] = useState('');
   const [imgCrop, setImgCrop] = useState<ImgCrop | undefined>(undefined);
+  const [imgStill, setImgStill] = useState<string | undefined>(undefined);
 
   useEffect(() => {
     if (!visible) return;
     const pl = getPlaylist(editId);
-    setName(pl?.name || ''); setDesc(pl?.desc || ''); setImg(pl?.img || ''); setImgCrop(pl?.imgCrop);
+    setName(pl?.name || ''); setDesc(pl?.desc || ''); setImg(pl?.img || ''); setImgCrop(pl?.imgCrop); setImgStill(pl?.imgStill);
   }, [visible, editId]);
 
   const [busy, setBusy] = useState(false);
@@ -168,10 +169,12 @@ function PlaylistFormSheet({ visible, editId, onCreated }: {
       const gif = isGifAsset(a);
       const uri = await pickedImageUri(a, 600, true, gif ? undefined : crop);
       if (!uri) return;
-      setImg(uri);
-      setImgCrop(gif && crop && a.width && a.height
+      const c = gif && crop && a.width && a.height
         ? { x: crop.originX / a.width, y: crop.originY / a.height, w: crop.width / a.width, h: crop.height / a.height }
-        : undefined);
+        : undefined;
+      setImg(uri);
+      setImgCrop(c);
+      setImgStill(gif ? (await gifStill(a.uri, c)) || undefined : undefined);
     } finally {
       setBusy(false);
     }
@@ -181,11 +184,11 @@ function PlaylistFormSheet({ visible, editId, onCreated }: {
     const n = name.trim();
     if (!n) { toast('Введите название!'); return; }
     if (editId) {
-      updatePlaylist(editId, { name: n, desc: desc.trim(), img, imgCrop });
+      updatePlaylist(editId, { name: n, desc: desc.trim(), img, imgCrop, imgStill });
       closeSheet();
       toast('Плейлист обновлён');
     } else {
-      const pl = addPlaylist({ name: n, desc: desc.trim(), img, imgCrop });
+      const pl = addPlaylist({ name: n, desc: desc.trim(), img, imgCrop, imgStill });
       closeSheet();
       toast('Плейлист создан: ' + n);
       onCreated?.(pl);

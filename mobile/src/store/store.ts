@@ -8,6 +8,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { AppState, Playlist, Prefs, Song } from '../types';
 import { DEFAULT_STATE, FAV_ID, FAV_NAME } from '../data/defaults';
 import { newId } from '../utils/misc';
+import { gifStill } from '../utils/pickedImage';
 
 const STORAGE_KEY = 'songbook_state_v1';
 
@@ -61,6 +62,15 @@ function set(next: Partial<AppState>, quiet = false) {
   }, 300);
 }
 
+/** Обложки-GIF, выбранные раньше, получают неподвижный кадр для песен (один раз, в фоне). */
+async function makeGifStills() {
+  for (const pl of state.playlists) {
+    if (pl.imgStill || !pl.img.startsWith('data:image/gif')) continue;
+    const still = await gifStill(pl.img, pl.imgCrop);
+    if (still) set({ playlists: state.playlists.map((p) => (p.id === pl.id ? { ...p, imgStill: still } : p)) });
+  }
+}
+
 export async function loadState() {
   try {
     const raw = await AsyncStorage.getItem(STORAGE_KEY);
@@ -72,6 +82,7 @@ export async function loadState() {
   } catch {}
   loaded = true;
   emit();
+  setTimeout(() => { makeGifStills().catch(() => {}); }, 1500);
 }
 
 // ── Чтение ──
@@ -138,8 +149,8 @@ export function setFavColor(songId: string, color: string) {
 }
 
 // ── Плейлисты ──
-export function addPlaylist(data: { name: string; desc?: string; img?: string; imgCrop?: Playlist['imgCrop'] }): Playlist {
-  const pl: Playlist = { id: newId('p'), name: data.name, desc: data.desc || '', emoji: '🎵', color: '#636366', img: data.img || '', ...(data.imgCrop ? { imgCrop: data.imgCrop } : {}) };
+export function addPlaylist(data: { name: string; desc?: string; img?: string; imgCrop?: Playlist['imgCrop']; imgStill?: string }): Playlist {
+  const pl: Playlist = { id: newId('p'), name: data.name, desc: data.desc || '', emoji: '🎵', color: '#636366', img: data.img || '', ...(data.imgCrop ? { imgCrop: data.imgCrop } : {}), ...(data.imgStill ? { imgStill: data.imgStill } : {}) };
   set({ playlists: [...state.playlists, pl] });
   return pl;
 }

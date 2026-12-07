@@ -107,6 +107,8 @@ function PlaylistCoverImpl({ pl, size = 62, radius = 10 }: { pl: Playlist; size?
 export const SongCover = memo(SongCoverImpl);
 function SongCoverImpl({ song, pl, size = 52, radius = 10 }: { song: Song; pl?: Playlist; size?: number; radius?: number }) {
   if (song.cover) return <Image source={{ uri: song.cover }} style={{ width: size, height: size, borderRadius: radius }} />;
+  // У GIF-обложки песни показывают неподвижный кадр — иначе список тормозит
+  if (pl?.imgStill) return <Image source={{ uri: pl.imgStill }} style={{ width: size, height: size, borderRadius: radius }} />;
   if (pl?.img) return <CoverImage uri={pl.img} crop={pl.imgCrop} size={size} radius={radius} />;
   return (
     <View style={[styles.cover, { width: size, height: size, borderRadius: radius, backgroundColor: pl?.color || C.bg4 }]}>
