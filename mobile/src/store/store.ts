@@ -31,9 +31,26 @@ export const useSize = () => useSyncExternalStore(subscribeSize, sizeOf);
 export function setSize(size: 0 | 1 | 2) {
   set({ prefs: { ...state.prefs, size, big: undefined } }, true);
   sizeSubs.forEach((l) => l());
+  updateSizeBusy();
 }
 /** Только настройки: компонент не перерисовывается, когда меняются песни и плейлисты. */
 export const usePrefs = () => useSyncExternalStore(subscribe, () => state.prefs);
+// ── Какие списки ещё не перестроились под новый «Размер» (для кружка загрузки в «Настройках») ──
+const sizeShown = new Map<string, number>();
+const busySubs = new Set<() => void>();
+let sizeBusy = false;
+function updateSizeBusy() {
+  const want = sizeOf();
+  const b = [...sizeShown.values()].some((s) => s !== want);
+  if (b !== sizeBusy) { sizeBusy = b; busySubs.forEach((l) => l()); }
+}
+/** Список сообщает, какой размер он сейчас показывает (null — список закрылся). */
+export function reportShownSize(id: string, size: number | null) {
+  if (size == null) sizeShown.delete(id); else sizeShown.set(id, size);
+  updateSizeBusy();
+}
+/** true — хоть один открытый список ещё в старом размере. */
+export const useSizeBusy = () => useSyncExternalStore((l) => { busySubs.add(l); return () => { busySubs.delete(l); }; }, () => sizeBusy);
 export const useLoaded = () => useSyncExternalStore(subscribe, () => loaded);
 export const getState = () => state;
 

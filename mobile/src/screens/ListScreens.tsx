@@ -1,13 +1,13 @@
 // Экраны со списками: «Плейлисты», «Весь репертуар», песни одного плейлиста
 
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { isSwiping } from '../nav/swipe';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { Song } from '../types';
 import {
-  getPlaylist, looseSongs, playlistSongs, reorderPlaylists, reorderSongs, songPlaylist, useAppState, useSize,
+  getPlaylist, looseSongs, playlistSongs, reorderPlaylists, reorderSongs, reportShownSize, songPlaylist, useAppState, useSize,
 } from '../store/store';
 import { getNav, goBack, openPlaylist, openSong } from '../nav/nav';
 import { openSheet } from '../sheets/sheets';
@@ -44,6 +44,10 @@ function useTabInset() {
 function useAppliedSize(delay: number) {
   const want = useSize();
   const [size, setSize] = useState(want);
+  // Сообщаем «Настройкам», какой размер уже показан (кружок загрузки у переключателя)
+  const id = useId();
+  useEffect(() => { reportShownSize(id, size); }, [id, size]);
+  useEffect(() => () => reportShownSize(id, null), [id]);
   useEffect(() => {
     if (want === size) return;
     let t: ReturnType<typeof setTimeout>;

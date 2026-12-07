@@ -1,13 +1,13 @@
 // «Настройки»: фон приложения и цвета с фото
 
 import { useRef, useState } from 'react';
-import { Alert, Animated, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Animated, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { NoSwipe, SwipeScrollView } from '../nav/swipe';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Slider from '@react-native-community/slider';
 import * as ImagePicker from 'expo-image-picker';
 
-import { setPrefs, setSize, usePrefs, useSize } from '../store/store';
+import { setPrefs, setSize, usePrefs, useSize, useSizeBusy } from '../store/store';
 import { Header, SectionLabel } from '../ui/common';
 import { C, TAB_H, currentScheme, overlayLabel, themed, useTheme } from '../ui/theme';
 import { ROLES, colorsFromPhoto, schemeFromColors } from '../ui/scheme';
@@ -154,6 +154,8 @@ const SIZES = ['Меньше', 'Больше', 'Больше ×2'] as const;
 function SizeToggle() {
   const theme = useTheme();
   const size = useSize();
+  // Пока списки перестраиваются под новый размер — кружок на выбранной кнопке
+  const busy = useSizeBusy();
   const [on, setOn] = useState<number>(size);
   const [w, setW] = useState(0);
   const v = useRef(new Animated.Value(size)).current;
@@ -178,7 +180,10 @@ function SizeToggle() {
       ) : null}
       {SIZES.map((t, i) => (
         <Pressable key={t} onPress={() => pick(i as 0 | 1 | 2)} style={styles.segBtn}>
-          <Text style={[styles.btnTxt, { color: on === i ? C.text : C.text3, fontWeight: on === i ? '600' : '400' }]}>{t}</Text>
+          <View style={styles.segIn}>
+            <Text style={[styles.btnTxt, { color: on === i ? C.text : C.text3, fontWeight: on === i ? '600' : '400' }]}>{t}</Text>
+            {on === i && busy ? <ActivityIndicator size="small" color={C.text2} style={styles.segSpin} /> : null}
+          </View>
         </Pressable>
       ))}
     </View>
@@ -190,6 +195,8 @@ const styles = themed(() => StyleSheet.create({
   label: { marginBottom: 12 },
   seg: { flexDirection: 'row', borderRadius: 14, padding: 4, gap: 4, marginBottom: 24 },
   segBtn: { flex: 1, alignItems: 'center', borderRadius: 10, paddingVertical: 10 },
+  segIn: { flexDirection: 'row', alignItems: 'center' },
+  segSpin: { marginLeft: 6, transform: [{ scale: 0.75 }] },
   segPill: { position: 'absolute', left: 4, top: 4, bottom: 4, borderRadius: 10 },
   presets: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 16 },
   preset: { width: 44, height: 44, borderRadius: 12, borderWidth: 2, borderColor: C.sep },
