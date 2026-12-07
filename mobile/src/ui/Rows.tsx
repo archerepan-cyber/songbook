@@ -12,7 +12,7 @@ import { C, themed } from './theme';
 import { guard, onSwipeStart } from '../nav/swipe';
 import { useIsScreen, type Screen } from '../nav/nav';
 import { useReorderScroll } from './ReorderScroll';
-import { PlaylistCover, SongCover } from './common';
+import { CoverImage, PlaylistCover, SongCover } from './common';
 import { dotSize, dotStyle, useGrid, useNear } from './ReorderGrid';
 
 /** Лёгкий щелчок на каждый тап по строке */
@@ -116,12 +116,12 @@ export function SongRow({ song, pl, fav, favColor, onPress, onLongPress, onDelet
           lines={[[song.title, styles.songName], ...(song.artist ? [[song.artist, [styles.sub, { marginTop: 2 }]]] as Line[] : [])]}
         />
       }>
-      <BigCover cover={cover} color={pl?.color}><SongCover song={song} pl={pl} size={cover} radius={14} /></BigCover>
+      <BigCover cover={cover} color={pl?.color}><LiveSongCover song={song} pl={pl} size={cover} radius={14} /></BigCover>
     </PressRow>
   );
   return (
     <PressRow kind="song" onPress={onPress} onLongPress={onLongPress} handle={handle}>
-      <SongCover song={song} pl={pl} size={62} />
+      <LiveSongCover song={song} pl={pl} size={62} radius={10} />
       {/* Место под сердечко есть у всех песен — при отметке название и исполнитель не сдвигаются */}
       <View style={styles.songInfo}>
         <View style={styles.heartCol}>
@@ -136,6 +136,39 @@ export function SongRow({ song, pl, fav, favColor, onPress, onLongPress, onDelet
     </PressRow>
   );
 }
+
+/**
+ * Обложка песни. У плейлиста с GIF-обложкой GIF двигается только у видимых строк
+ * открытого экрана (проверка при остановке прокрутки, как у бегущей строки);
+ * остальные показывают неподвижный кадр — иначе десятки GIF тормозили листание.
+ */
+const LiveSongCover = memo(function LiveSongCover({ song, pl, size, radius }: { song: Song; pl?: Playlist; size: number; radius: number }) {
+  const gif = !!pl?.imgStill && !song.cover;
+  const screen = useContext(MarqueeScreenCtx);
+  const active = useIsScreen(screen);
+  const sc = useReorderScroll();
+  const box = useRef<React.ComponentRef<typeof View>>(null);
+  const [vis, setVis] = useState(false);
+  useEffect(() => {
+    if (!gif || !sc) return;
+    const look = () => box.current?.measureInWindow((_x: number, y: number, _w: number, h: number) => {
+      const { top, bottom } = sc.getEdges();
+      const v = h > 0 && y + h > top && y < bottom;
+      setVis((p) => (p === v ? p : v));
+    });
+    const t = setTimeout(look, 50);
+    const off = sc.onSettle(look);
+    return () => { clearTimeout(t); off(); };
+  }, [gif, sc]);
+  if (!gif) return <SongCover song={song} pl={pl} size={size} radius={radius} />;
+  return (
+    <View ref={box} collapsable={false}>
+      {vis && active && pl
+        ? <CoverImage uri={pl.img} crop={pl.imgCrop} size={size} radius={radius} />
+        : <SongCover song={song} pl={pl} size={size} radius={radius} />}
+    </View>
+  );
+});
 
 /** Корзина как на сайте — эмодзи 🗑, слегка приглушённая */
 function DelBtn({ onPress }: { onPress: () => void }) {
