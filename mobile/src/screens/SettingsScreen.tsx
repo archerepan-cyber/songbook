@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Slider from '@react-native-community/slider';
 import * as ImagePicker from 'expo-image-picker';
 
-import { setPrefs, setSize, useAppState, useSize } from '../store/store';
+import { setPrefs, setSize, usePrefs, useSize } from '../store/store';
 import { Header, SectionLabel } from '../ui/common';
 import { C, TAB_H, currentScheme, overlayLabel, themed, useTheme } from '../ui/theme';
 import { ROLES, colorsFromPhoto, schemeFromColors } from '../ui/scheme';
@@ -23,7 +23,7 @@ const PRESETS: [string, string][] = [
 ];
 
 export function SettingsScreen() {
-  const app = useAppState();
+  const app = { prefs: usePrefs() }; // только настройки — песни их не перерисовывают
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const bg = app.prefs.bg;

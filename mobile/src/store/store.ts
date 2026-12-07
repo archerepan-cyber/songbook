@@ -31,6 +31,8 @@ export function setSize(size: 0 | 1 | 2) {
   set({ prefs: { ...state.prefs, size, big: undefined } }, true);
   sizeSubs.forEach((l) => l());
 }
+/** Только настройки: компонент не перерисовывается, когда меняются песни и плейлисты. */
+export const usePrefs = () => useSyncExternalStore(subscribe, () => state.prefs);
 export const useLoaded = () => useSyncExternalStore(subscribe, () => loaded);
 export const getState = () => state;
 

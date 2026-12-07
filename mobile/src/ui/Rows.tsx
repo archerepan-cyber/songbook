@@ -1,7 +1,8 @@
 // Строки списков: плейлист и песня
 
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, memo, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle } from 'react-native';
+import { sameStyle } from './common';
 import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 
@@ -159,7 +160,9 @@ export const MarqueeScreenCtx = createContext<Screen | null>(null);
  * дойдя до исходного положения, стоит MQ_PAUSE и бежит снова.
  * Бежит, только если её экран открыт и сама строка видна (иначе стоит — не грузит iPhone).
  */
-export function Marquee({ text, style }: { text: string; style: StyleProp<TextStyle> }) {
+/** Не перерисовывается, пока текст и стиль те же (удаление другой песни её не трогает). */
+export const Marquee = memo(MarqueeImpl, (a, b) => a.text === b.text && sameStyle(a.style, b.style));
+function MarqueeImpl({ text, style }: { text: string; style: StyleProp<TextStyle> }) {
   const screen = useContext(MarqueeScreenCtx);
   const active = useIsScreen(screen);
   const sc = useReorderScroll();

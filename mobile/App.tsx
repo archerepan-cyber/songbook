@@ -7,7 +7,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
-import { loadState, useAppState, useLoaded } from './src/store/store';
+import { loadState, useLoaded, usePrefs } from './src/store/store';
 import { PagerLockCtx, markSwipe, useSwipeEditing } from './src/nav/swipe';
 import { TABS, canGoBack, getNav, goBack, openTab, tabOf, useNav, type Tab } from './src/nav/nav';
 import { C, TAB_H, ThemeContext, applyTheme, useTheme } from './src/ui/theme';
@@ -62,13 +62,13 @@ export default function App() {
 
 function Root() {
   const loaded = useLoaded();
-  const app = useAppState();
-  const p = app.prefs;
+  // Только настройки: удаление/добавление песни не перерисовывает всё приложение
+  const p = usePrefs();
   // Тема зависит только от фона, затемнения и своих цветов — остальные настройки её не пересчитывают
   const theme = useMemo(() => applyTheme(p), [p.bg, p.overlay, p.scheme]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!loaded) return <View style={{ flex: 1, backgroundColor: C.bg }} />;
 
-  const bg = app.prefs.bg;
+  const bg = p.bg;
   const content = (
     <>
       {theme.overlayAlpha > 0 ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: `rgba(0,0,0,${theme.overlayAlpha})` }]} /> : null}
@@ -268,9 +268,9 @@ function BackPager({ W, enabled, onBack, children }: { W: number; enabled: boole
 
 /** Фон под экраном поверх вкладок — тот же, что у приложения (цвет или картинка с затемнением). */
 function ScreenBg() {
-  const app = useAppState();
+  const prefs = usePrefs();
   const theme = useTheme();
-  const bg = app.prefs.bg;
+  const bg = prefs.bg;
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
       {bg.type === 'image'

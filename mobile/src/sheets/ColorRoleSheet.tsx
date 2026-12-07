@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Slider from '@react-native-community/slider';
 
-import { setPrefs, useAppState } from '../store/store';
+import { setPrefs, usePrefs } from '../store/store';
 import { Buttons, Sheet } from '../ui/common';
 import { C, currentScheme, themed, useTheme } from '../ui/theme';
 import { ROLES, contrast, fromHsl, toHsl, type RoleKey, type SchemeColors } from '../ui/scheme';
@@ -32,7 +32,7 @@ export function ColorRoleSheet({ visible, role: roleProp }: { visible: boolean; 
   const last = useRef<RoleKey | null>(roleProp);
   if (roleProp) last.current = roleProp;
   const role = last.current;
-  const app = useAppState();
+  const app = { prefs: usePrefs() }; // только настройки — песни их не перерисовывают
   const theme = useTheme();
   const scheme = currentScheme(app.prefs, theme);
   const photo = app.prefs.scheme?.photo ?? [];

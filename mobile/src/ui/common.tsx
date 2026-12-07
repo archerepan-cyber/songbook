@@ -1,6 +1,6 @@
 // Общие кусочки интерфейса: шапка, строка поиска, обложки, нижняя шторка, пустой список
 
-import { Children, createContext, isValidElement, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Children, createContext, isValidElement, memo, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { Extrapolation, interpolate, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -75,7 +75,15 @@ export function SearchBar(props: {
 }
 
 // ── Обложки ──
-export function PlaylistCover({ pl, size = 62, radius = 10 }: { pl: Playlist; size?: number; radius?: number }) {
+/** Одинаковый ли стиль по содержимому (массивы стилей создаются заново на каждой перерисовке). */
+export function sameStyle(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  return JSON.stringify(StyleSheet.flatten(a as never)) === JSON.stringify(StyleSheet.flatten(b as never));
+}
+
+// Обложки не перерисовываются, пока их песня/плейлист и размер те же
+export const PlaylistCover = memo(PlaylistCoverImpl);
+function PlaylistCoverImpl({ pl, size = 62, radius = 10 }: { pl: Playlist; size?: number; radius?: number }) {
   if (pl.img) return <Image source={{ uri: pl.img }} style={{ width: size, height: size, borderRadius: radius }} />;
   return (
     <View style={[styles.cover, { width: size, height: size, borderRadius: radius, backgroundColor: pl.color }]}>
@@ -85,7 +93,8 @@ export function PlaylistCover({ pl, size = 62, radius = 10 }: { pl: Playlist; si
 }
 
 /** Своя обложка → обложка плейлиста → иконка инструмента на цвете плейлиста. */
-export function SongCover({ song, pl, size = 52, radius = 10 }: { song: Song; pl?: Playlist; size?: number; radius?: number }) {
+export const SongCover = memo(SongCoverImpl);
+function SongCoverImpl({ song, pl, size = 52, radius = 10 }: { song: Song; pl?: Playlist; size?: number; radius?: number }) {
   const uri = song.cover || pl?.img;
   if (uri) return <Image source={{ uri }} style={{ width: size, height: size, borderRadius: radius }} />;
   return (
