@@ -22,6 +22,8 @@ const subscribe = (l: () => void) => { listeners.add(l); return () => { listener
 export function useAppState(): AppState {
   return useSyncExternalStore(subscribe, () => state);
 }
+/** «Размер → Больше»: крупные ярлыки (перерисовка только при смене этой настройки) */
+export const useBigRows = () => useSyncExternalStore(subscribe, () => !!state.prefs.big);
 export const useLoaded = () => useSyncExternalStore(subscribe, () => loaded);
 export const getState = () => state;
 

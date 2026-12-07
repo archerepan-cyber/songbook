@@ -39,6 +39,7 @@ export type Prefs = {
   speed: number;        // 1/3…10 (бегунок: деление / 3)
   playBtn?: { x: number; y: number; size: number }; // кнопка ▶/■ в песне: центр (доли экрана) и размер
   scheme?: ColorScheme | null;   // свои цвета частей приложения (нет — стандартные)
+  big?: boolean;        // «Настройки → Размер»: крупные ярлыки плейлистов и песен
 };
 
 export type AppState = {

@@ -66,6 +66,18 @@ export function SettingsScreen() {
     <View style={styles.root}>
       <Header title="Настройки" />
       <SwipeScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 16, paddingBottom: insets.bottom + TAB_H + 20 }}>
+        <SectionLabel style={styles.label}>Размер</SectionLabel>
+        <View style={[styles.seg, { backgroundColor: theme.bg3 }]}>
+          {([[false, 'Меньше'], [true, 'Больше']] as const).map(([v, t]) => {
+            const on = !!app.prefs.big === v;
+            return (
+              <Pressable key={t} onPress={() => setPrefs({ big: v })} style={[styles.segBtn, on && { backgroundColor: theme.bg4 }]}>
+                <Text style={[styles.btnTxt, { color: on ? C.text : C.text3, fontWeight: on ? '600' : '400' }]}>{t}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
         <SectionLabel style={styles.label}>Фон приложения</SectionLabel>
         <View style={styles.presets}>
           {PRESETS.map(([c]) => (
@@ -144,6 +156,8 @@ export function SettingsScreen() {
 const styles = themed(() => StyleSheet.create({
   root: { flex: 1 },
   label: { marginBottom: 12 },
+  seg: { flexDirection: 'row', borderRadius: 14, padding: 4, gap: 4, marginBottom: 24 },
+  segBtn: { flex: 1, alignItems: 'center', borderRadius: 10, paddingVertical: 10 },
   presets: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 16 },
   preset: { width: 44, height: 44, borderRadius: 12, borderWidth: 2, borderColor: C.sep },
   presetActive: { borderColor: C.accent },
