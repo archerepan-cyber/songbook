@@ -300,6 +300,25 @@ export function Input(props: React.ComponentProps<typeof TextInput>) {
   const ref = useRef<React.ComponentRef<typeof TextInput>>(null);
   const focused = useRef(false);
   const [ownH, setOwnH] = useState(0);
+  // Низ поля не должен уходить под клавиатуру: иначе последние строки длинного текста
+  // (например, забранного из интернета) не промотать в видимую часть.
+  const [kbLimit, setKbLimit] = useState<number | null>(null);
+  const kbTop = useRef(0);
+  const fitAboveKeyboard = () => {
+    const node = ref.current;
+    if (!node || !kbTop.current) return;
+    node.measureInWindow((_x, y) => {
+      const room = Math.floor(kbTop.current - 10 - y);
+      setKbLimit((p) => (room > 60 && room !== p ? room : p));
+    });
+  };
+  useEffect(() => {
+    if (!props.multiline || !sheet) return;
+    const a = Keyboard.addListener('keyboardDidShow', (e) => { kbTop.current = e.endCoordinates.screenY; setTimeout(fitAboveKeyboard, 80); });
+    const b = Keyboard.addListener('keyboardWillHide', () => { kbTop.current = 0; setKbLimit(null); });
+    return () => { a.remove(); b.remove(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.multiline, !!sheet]);
   if (!props.multiline || !sheet) {
     return <TextInput placeholderTextColor={C.text3} {...props} style={[styles.fi, { backgroundColor: t.bg3 }, props.multiline && styles.fiMulti, props.style]} />;
   }
@@ -307,10 +326,14 @@ export function Input(props: React.ComponentProps<typeof TextInput>) {
   // дальше текст прокручивается внутри поля, а шторка сама подвигается, чтобы поле было целиком видно.
   // Клавиатура спряталась и шторка осталась на месте — поле занимает всё свободное место,
   // чтобы весь текст было видно.
-  const maxH = sheet.pinned && sheet.contentH > 0 && ownH > 0
+  const baseH = sheet.pinned && sheet.contentH > 0 && ownH > 0
     ? Math.max(90, Math.floor(ownH + sheet.boxH - sheet.contentH - 2))
     : sheet.boxH > 0 ? Math.max(90, Math.min(240, sheet.boxH - 46)) : 240;
-  const show = () => { if (focused.current && ref.current) sheet.reveal(ref.current); };
+  const maxH = kbLimit != null ? Math.min(baseH, kbLimit) : baseH;
+  const show = () => {
+    if (focused.current && ref.current) sheet.reveal(ref.current);
+    if (kbTop.current) setTimeout(fitAboveKeyboard, 320); // после того как шторка подвинула поле
+  };
   return (
     <TextInput
       ref={ref}

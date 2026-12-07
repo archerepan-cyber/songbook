@@ -49,13 +49,23 @@ const cleanTitle = (t: string) => t.replace(/\s*[([][^)\]]*(remaster|live|versio
 export async function officialName(hint: string): Promise<{ title: string; artist: string } | null> {
   const q = hint.trim();
   if (!q) return null;
+  const words = new Set(norm(q).split(' ').filter((w) => w.length > 2));
+  // Российский каталог — там русские артисты так, как пишут себя сами («Кино», «5'Nizza»),
+  // а не латиницей, как в американском («Kino»). Не нашлось там — американский.
+  for (const country of ['ru', 'us']) {
+    const hit = await searchStore(q, country, words);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+async function searchStore(q: string, country: string, words: Set<string>): Promise<{ title: string; artist: string } | null> {
   const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), 5000);
+  const timer = setTimeout(() => ctl.abort(), 4000);
   try {
-    const r = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(q)}&media=music&entity=song&limit=8`, { signal: ctl.signal });
+    const r = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(q)}&media=music&entity=song&limit=8&country=${country}`, { signal: ctl.signal });
     const d = await r.json();
     const hits: ItunesHit[] = Array.isArray(d?.results) ? d.results : [];
-    const words = new Set(norm(q).split(' ').filter((w) => w.length > 2));
     const hit = hits.find((h) => {
       const t = norm(cleanTitle(h.trackName || '')).split(' ');
       const a = norm(h.artistName || '').split(' ');
