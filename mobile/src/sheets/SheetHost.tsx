@@ -11,7 +11,7 @@ import {
 import { openSong } from '../nav/nav';
 import { autoFormatLyrics } from '../utils/lyrics';
 import { PICK_FAST, gifStill, isGifAsset, pickedImageUri } from '../utils/pickedImage';
-import { CropModal, type CropRect } from '../ui/CropModal';
+import { CropModal, type CropRect, type CropSrc } from '../ui/CropModal';
 import type { ImgCrop } from '../types';
 import { Buttons, CoverImage, Field, Input, PlaylistCover, Sheet } from '../ui/common';
 import { C, useTheme, themed } from '../ui/theme';
@@ -163,6 +163,24 @@ function PlaylistFormSheet({ visible, editId, onCreated }: {
     if (!a.width || !a.height) { await finishPick(a); return; }
     setAsset(a);
   };
+  // ── Поправить обрезку уже выбранной обложки ──
+  // Обрезка хранится рамкой (imgCrop) поверх картинки: у GIF — поверх всего исходника,
+  // у фото — поверх уже вырезанного квадрата.
+  const [recrop, setRecrop] = useState<CropSrc | null>(null);
+  const openRecrop = () => {
+    if (!img || busy) return;
+    Keyboard.dismiss();
+    Image.getSize(img, (width, height) => setRecrop({ uri: img, width, height, initial: imgCrop }), () => {});
+  };
+  const applyRecrop = async (src: CropSrc, r: CropRect) => {
+    const c = { x: r.originX / src.width, y: r.originY / src.height, w: r.width / src.width, h: r.height / src.height };
+    const whole = c.w > 0.995 && c.h > 0.995;
+    setImgCrop(whole ? undefined : c);
+    if (img.startsWith('data:image/gif')) {
+      setBusy(true);
+      try { const still = await gifStill(img, whole ? undefined : c); if (still) setImgStill(still); } finally { setBusy(false); }
+    }
+  };
   const finishPick = async (a: ImagePicker.ImagePickerAsset, crop?: CropRect) => {
     setBusy(true);
     try {
@@ -200,15 +218,25 @@ function PlaylistFormSheet({ visible, editId, onCreated }: {
       <Field label="Название *"><Input value={name} onChangeText={setName} placeholder="Рок, Бар, Концертные..." autoFocus={!editId} /></Field>
       <Field label="Описание"><Input value={desc} onChangeText={setDesc} placeholder="Краткое описание..." /></Field>
       <Field label="Обложка (фото)">
-        {img ? <View style={styles.imgPreview}><CoverImage uri={img} crop={imgCrop} size={80} radius={12} /></View> : null}
+        {img ? (
+          // Нажать на обложку — поправить обрезку
+          <Pressable onPress={openRecrop} style={({ pressed }) => [styles.imgPreview, pressed && { opacity: 0.7 }]}>
+            <CoverImage uri={img} crop={imgCrop} size={80} radius={12} />
+            <Text style={styles.recropHint}>✎</Text>
+          </Pressable>
+        ) : null}
         <Pressable style={[styles.imgBtn, { backgroundColor: t.bg3 }]} onPress={pick}>
           {busy ? <ActivityIndicator color={C.accent} /> : <Text style={styles.imgBtnTxt}>📷 Выбрать фото из галереи</Text>}
         </Pressable>
       </Field>
       <CropModal
-        src={asset ? { uri: asset.uri, width: asset.width, height: asset.height } : null}
-        onCancel={() => setAsset(null)}
-        onDone={(r) => { const a = asset; setAsset(null); if (a) finishPick(a, r); }}
+        src={asset ? { uri: asset.uri, width: asset.width, height: asset.height } : recrop}
+        onCancel={() => { setAsset(null); setRecrop(null); }}
+        onDone={(r) => {
+          const a = asset;
+          if (a) { setAsset(null); finishPick(a, r); return; }
+          if (recrop) { setRecrop(null); applyRecrop(recrop, r); }
+        }}
       />
       <Buttons onCancel={closeSheet} onSave={save} />
     </Sheet>
@@ -352,6 +380,7 @@ const styles = themed(() => StyleSheet.create({
   chipTxt: { color: C.text2, fontSize: 14, fontWeight: '500' },
 
   imgPreview: { width: 80, height: 80, borderRadius: 12, marginBottom: 10 },
+  recropHint: { position: 'absolute', right: 4, bottom: 2, color: '#fff', fontSize: 14, textShadowColor: 'rgba(0,0,0,0.8)', textShadowRadius: 3 },
   imgBtn: { borderRadius: 12, padding: 12, alignItems: 'center' },
   imgBtnTxt: { color: C.accent, fontSize: 15 },
 

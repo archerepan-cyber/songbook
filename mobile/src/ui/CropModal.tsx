@@ -10,7 +10,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, themed } from './theme';
 
 export type CropRect = { originX: number; originY: number; width: number; height: number };
-export type CropSrc = { uri: string; width: number; height: number };
+/** initial — рамка, с которой открыть (доли исходника), чтобы поправить прежнюю обрезку. */
+export type CropSrc = { uri: string; width: number; height: number; initial?: { x: number; y: number; w: number; h: number } };
 
 const MAX_ZOOM = 5;
 
@@ -33,8 +34,19 @@ export function CropModal({ src, onDone, onCancel }: {
 
   useEffect(() => {
     if (!src) return;
-    zoom.value = 1; tx.value = 0; ty.value = 0; setDone(false);
-  }, [src, zoom, tx, ty]);
+    setDone(false);
+    const ini = src.initial;
+    if (ini && ini.w > 0) {
+      // Прежняя рамка: сторона side px исходника → увеличение k = S / side
+      const side = ini.w * w;
+      const k = S / side;
+      const z = Math.min(MAX_ZOOM, Math.max(1, k / base));
+      const kk = base * z;
+      zoom.value = z;
+      tx.value = w * kk / 2 - S / 2 - ini.x * w * kk;
+      ty.value = h * kk / 2 - S / 2 - ini.y * h * kk;
+    } else { zoom.value = 1; tx.value = 0; ty.value = 0; }
+  }, [src, zoom, tx, ty]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Фото не должно открывать пустоту внутри рамки
   const clamp = (v: number, z: number, side: number) => {
