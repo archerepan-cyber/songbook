@@ -12,7 +12,8 @@ import { openSong } from '../nav/nav';
 import { autoFormatLyrics } from '../utils/lyrics';
 import { PICK_FAST, isGifAsset, pickedImageUri } from '../utils/pickedImage';
 import { CropModal, type CropRect } from '../ui/CropModal';
-import { Buttons, Field, Input, PlaylistCover, Sheet } from '../ui/common';
+import type { ImgCrop } from '../types';
+import { Buttons, CoverImage, Field, Input, PlaylistCover, Sheet } from '../ui/common';
 import { C, useTheme, themed } from '../ui/theme';
 import { toast } from '../ui/Toast';
 import { closeSheet, switchSheet, useSheet, type SongDraft } from './sheets';
@@ -139,31 +140,38 @@ function PlaylistFormSheet({ visible, editId, onCreated }: {
   const [name, setName] = useState('');
   const [desc, setDesc] = useState('');
   const [img, setImg] = useState('');
+  const [imgCrop, setImgCrop] = useState<ImgCrop | undefined>(undefined);
 
   useEffect(() => {
     if (!visible) return;
     const pl = getPlaylist(editId);
-    setName(pl?.name || ''); setDesc(pl?.desc || ''); setImg(pl?.img || '');
+    setName(pl?.name || ''); setDesc(pl?.desc || ''); setImg(pl?.img || ''); setImgCrop(pl?.imgCrop);
   }, [visible, editId]);
 
   const [busy, setBusy] = useState(false);
   const [asset, setAsset] = useState<ImagePicker.ImagePickerAsset | null>(null);
   // Галерея — быстрым окном (без allowsEditing: с ним iOS открывает старое медленное);
-  // обрезка — своя рамка CropModal. GIF не режем — анимация сохраняется.
+  // обрезка — своя рамка CropModal. Фото режется по-настоящему; GIF — нет (пропала бы
+  // анимация): запоминаем рамку, и обложка показывает GIF «через окошко».
   const pick = async () => {
     if (busy) return;
     Keyboard.dismiss();
     const res = await ImagePicker.launchImageLibraryAsync(PICK_FAST);
     const a = res.assets?.[0];
     if (res.canceled || !a) return;
-    if (isGifAsset(a) || !a.width || !a.height) { await finishPick(a); return; }
+    if (!a.width || !a.height) { await finishPick(a); return; }
     setAsset(a);
   };
   const finishPick = async (a: ImagePicker.ImagePickerAsset, crop?: CropRect) => {
     setBusy(true);
     try {
-      const uri = await pickedImageUri(a, 600, true, crop);
-      if (uri) setImg(uri);
+      const gif = isGifAsset(a);
+      const uri = await pickedImageUri(a, 600, true, gif ? undefined : crop);
+      if (!uri) return;
+      setImg(uri);
+      setImgCrop(gif && crop && a.width && a.height
+        ? { x: crop.originX / a.width, y: crop.originY / a.height, w: crop.width / a.width, h: crop.height / a.height }
+        : undefined);
     } finally {
       setBusy(false);
     }
@@ -173,11 +181,11 @@ function PlaylistFormSheet({ visible, editId, onCreated }: {
     const n = name.trim();
     if (!n) { toast('Введите название!'); return; }
     if (editId) {
-      updatePlaylist(editId, { name: n, desc: desc.trim(), img });
+      updatePlaylist(editId, { name: n, desc: desc.trim(), img, imgCrop });
       closeSheet();
       toast('Плейлист обновлён');
     } else {
-      const pl = addPlaylist({ name: n, desc: desc.trim(), img });
+      const pl = addPlaylist({ name: n, desc: desc.trim(), img, imgCrop });
       closeSheet();
       toast('Плейлист создан: ' + n);
       onCreated?.(pl);
@@ -189,7 +197,7 @@ function PlaylistFormSheet({ visible, editId, onCreated }: {
       <Field label="Название *"><Input value={name} onChangeText={setName} placeholder="Рок, Бар, Концертные..." autoFocus={!editId} /></Field>
       <Field label="Описание"><Input value={desc} onChangeText={setDesc} placeholder="Краткое описание..." /></Field>
       <Field label="Обложка (фото)">
-        {img ? <Image source={{ uri: img }} style={styles.imgPreview} /> : null}
+        {img ? <View style={styles.imgPreview}><CoverImage uri={img} crop={imgCrop} size={80} radius={12} /></View> : null}
         <Pressable style={[styles.imgBtn, { backgroundColor: t.bg3 }]} onPress={pick}>
           {busy ? <ActivityIndicator color={C.accent} /> : <Text style={styles.imgBtnTxt}>📷 Выбрать фото из галереи</Text>}
         </Pressable>

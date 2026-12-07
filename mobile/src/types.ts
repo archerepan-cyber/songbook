@@ -18,7 +18,12 @@ export type Playlist = {
   emoji: string;
   color: string;
   img: string;          // data:image… или ''
+  /** Рамка обложки-GIF (доли ширины/высоты исходника). GIF не режется — иначе пропадёт
+   *  анимация; обложка показывается «через окошко». Нет — картинка показывается целиком. */
+  imgCrop?: ImgCrop;
 };
+
+export type ImgCrop = { x: number; y: number; w: number; h: number };
 
 export type Background =
   | { type: 'none' }

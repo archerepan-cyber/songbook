@@ -138,8 +138,8 @@ export function setFavColor(songId: string, color: string) {
 }
 
 // ── Плейлисты ──
-export function addPlaylist(data: { name: string; desc?: string; img?: string }): Playlist {
-  const pl: Playlist = { id: newId('p'), name: data.name, desc: data.desc || '', emoji: '🎵', color: '#636366', img: data.img || '' };
+export function addPlaylist(data: { name: string; desc?: string; img?: string; imgCrop?: Playlist['imgCrop'] }): Playlist {
+  const pl: Playlist = { id: newId('p'), name: data.name, desc: data.desc || '', emoji: '🎵', color: '#636366', img: data.img || '', ...(data.imgCrop ? { imgCrop: data.imgCrop } : {}) };
   set({ playlists: [...state.playlists, pl] });
   return pl;
 }

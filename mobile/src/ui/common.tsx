@@ -11,7 +11,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
-import type { Playlist, Song } from '../types';
+import type { ImgCrop, Playlist, Song } from '../types';
 import { C, useTheme, themed } from './theme';
 
 // ── Шапка экрана: большой заголовок + кнопка справа ──
@@ -81,10 +81,21 @@ export function sameStyle(a: unknown, b: unknown): boolean {
   return JSON.stringify(StyleSheet.flatten(a as never)) === JSON.stringify(StyleSheet.flatten(b as never));
 }
 
+/** Квадратная картинка; с crop — показывается только выбранный кусок (обложка-GIF, «окошко»). */
+export function CoverImage({ uri, crop, size, radius }: { uri: string; crop?: ImgCrop; size: number; radius: number }) {
+  if (!crop || !(crop.w > 0) || !(crop.h > 0)) return <Image source={{ uri }} style={{ width: size, height: size, borderRadius: radius }} />;
+  const W = size / crop.w, H = size / crop.h;
+  return (
+    <View style={{ width: size, height: size, borderRadius: radius, overflow: 'hidden' }}>
+      <Image source={{ uri }} style={{ position: 'absolute', width: W, height: H, left: -crop.x * W, top: -crop.y * H }} />
+    </View>
+  );
+}
+
 // Обложки не перерисовываются, пока их песня/плейлист и размер те же
 export const PlaylistCover = memo(PlaylistCoverImpl);
 function PlaylistCoverImpl({ pl, size = 62, radius = 10 }: { pl: Playlist; size?: number; radius?: number }) {
-  if (pl.img) return <Image source={{ uri: pl.img }} style={{ width: size, height: size, borderRadius: radius }} />;
+  if (pl.img) return <CoverImage uri={pl.img} crop={pl.imgCrop} size={size} radius={radius} />;
   return (
     <View style={[styles.cover, { width: size, height: size, borderRadius: radius, backgroundColor: pl.color }]}>
       <Text style={{ fontSize: size * 0.45 }}>{pl.emoji || '🎵'}</Text>
@@ -95,8 +106,8 @@ function PlaylistCoverImpl({ pl, size = 62, radius = 10 }: { pl: Playlist; size?
 /** Своя обложка → обложка плейлиста → иконка инструмента на цвете плейлиста. */
 export const SongCover = memo(SongCoverImpl);
 function SongCoverImpl({ song, pl, size = 52, radius = 10 }: { song: Song; pl?: Playlist; size?: number; radius?: number }) {
-  const uri = song.cover || pl?.img;
-  if (uri) return <Image source={{ uri }} style={{ width: size, height: size, borderRadius: radius }} />;
+  if (song.cover) return <Image source={{ uri: song.cover }} style={{ width: size, height: size, borderRadius: radius }} />;
+  if (pl?.img) return <CoverImage uri={pl.img} crop={pl.imgCrop} size={size} radius={radius} />;
   return (
     <View style={[styles.cover, { width: size, height: size, borderRadius: radius, backgroundColor: pl?.color || C.bg4 }]}>
       <Text style={{ fontSize: size * 0.45 }}>{song.instr === 'Piano' ? '🎹' : '🎸'}</Text>
