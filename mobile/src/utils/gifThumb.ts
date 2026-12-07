@@ -2,12 +2,15 @@
 // анимацией (~192 px). Исходный GIF в каждой строке распаковывался целиком — при листании
 // кончалась память и iOS закрывала приложение. Всё на чистом JS (gifuct-js + gifenc).
 
-import { decompressFrames, parseGIF } from 'gifuct-js';
+import { decompressFrame, parseGIF } from 'gifuct-js';
 import { GIFEncoder, applyPalette, quantize } from 'gifenc';
 
 import type { ImgCrop } from '../types';
 
 const MAX_FRAMES = 60;
+
+/** Отдать ход экрану (анимации, нажатия) между кусками работы. */
+const breathe = () => new Promise<void>((r) => setTimeout(r, 0));
 
 function b64ToBytes(b64: string): Uint8Array {
   const bin = atob(b64);
@@ -37,8 +40,10 @@ export async function gifCopies(dataUri: string, crop?: ImgCrop, side = 192): Pr
     const i = dataUri.indexOf(',');
     if (i < 0) return { anim: '', still: '' };
     const gif = parseGIF(b64ToBytes(dataUri.slice(i + 1)).buffer as ArrayBuffer);
-    const frames = decompressFrames(gif, true);
-    if (!frames.length) return { anim: '', still: '' };
+    // Кадры распаковываем по одному, с передышками — экран не подвисает
+    const raw = gif.frames.filter((f) => 'image' in f && f.image);
+    if (!raw.length) return { anim: '', still: '' };
+    const frames = { length: raw.length };
     const W = gif.lsd.width, H = gif.lsd.height;
 
     // Рамка в пикселях исходника
@@ -64,7 +69,8 @@ export async function gifCopies(dataUri: string, crop?: ImgCrop, side = 192): Pr
     }
 
     for (let f = 0; f < frames.length; f++) {
-      const fr = frames[f];
+      await breathe();
+      const fr = decompressFrame(raw[f] as never, gif.gct, true);
       const { left, top, width, height } = fr.dims;
       const saved = fr.disposalType === 3 ? canvas.slice() : null;
       // Кадр поверх холста (прозрачные точки кадра холст не трогают)
@@ -115,7 +121,6 @@ export async function gifCopies(dataUri: string, crop?: ImgCrop, side = 192): Pr
           }
         }
       } else if (saved) canvas.set(saved);
-      if (f % 8 === 7) await new Promise((r) => setTimeout(r, 0)); // не замораживаем экран
     }
     enc.finish();
     return { anim: `data:image/gif;base64,${bytesToB64(enc.bytes())}`, still };

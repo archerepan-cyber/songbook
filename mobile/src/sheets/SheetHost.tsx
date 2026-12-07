@@ -6,12 +6,11 @@ import * as ImagePicker from 'expo-image-picker';
 
 import {
   addPlaylist, addSong, deleteSong, getPlaylist, getSong, isFavPlaylist, moveSongToPlaylist,
-  updatePlaylist, useAppState,
+  refreshGifCopies, updatePlaylist, useAppState,
 } from '../store/store';
 import { openSong } from '../nav/nav';
 import { autoFormatLyrics } from '../utils/lyrics';
 import { PICK_FAST, isGifAsset, pickedImageUri } from '../utils/pickedImage';
-import { copiesKey, gifCopies } from '../utils/gifThumb';
 import { CropModal, type CropRect, type CropSrc } from '../ui/CropModal';
 import type { ImgCrop } from '../types';
 import { Buttons, CoverImage, Field, Input, PlaylistCover, Sheet } from '../ui/common';
@@ -174,17 +173,11 @@ function PlaylistFormSheet({ visible, editId, onCreated }: {
     Keyboard.dismiss();
     Image.getSize(img, (width, height) => setRecrop({ uri: img, width, height, initial: imgCrop }), () => {});
   };
-  const applyRecrop = async (src: CropSrc, r: CropRect) => {
+  // «Готово» — сразу: меняется только рамка. Копии GIF для песен переделаются в фоне после «Сохранить».
+  const applyRecrop = (src: CropSrc, r: CropRect) => {
     const c = { x: r.originX / src.width, y: r.originY / src.height, w: r.width / src.width, h: r.height / src.height };
     const whole = c.w > 0.995 && c.h > 0.995;
     setImgCrop(whole ? undefined : c);
-    if (img.startsWith('data:image/gif')) {
-      setBusy(true);
-      try {
-        const cp = await gifCopies(img, whole ? undefined : c);
-        if (cp.anim && cp.still) { setImgThumb(cp.anim); setImgStill(cp.still); }
-      } finally { setBusy(false); }
-    }
   };
   const finishPick = async (a: ImagePicker.ImagePickerAsset, crop?: CropRect) => {
     setBusy(true);
@@ -197,9 +190,9 @@ function PlaylistFormSheet({ visible, editId, onCreated }: {
         : undefined;
       setImg(uri);
       setImgCrop(c);
-      const cp = gif ? await gifCopies(uri, c) : { anim: '', still: '' };
-      setImgStill(cp.still || undefined);
-      setImgThumb(cp.anim || undefined);
+      // Копии GIF для песен сделаются в фоне после «Сохранить»; старые от прежней обложки — не нужны
+      setImgStill(undefined);
+      setImgThumb(undefined);
     } finally {
       setBusy(false);
     }
@@ -207,16 +200,20 @@ function PlaylistFormSheet({ visible, editId, onCreated }: {
 
   const save = () => {
     if (busy) return;
+    // Копии GIF: если рамка та же, что у готовых копий, — оставляем; иначе переделаются в фоне
+    const copies = imgThumb && imgStill ? { imgThumb, imgStill, imgCopiesKey: getPlaylist(editId)?.img === img ? getPlaylist(editId)?.imgCopiesKey : undefined } : { imgThumb: undefined, imgStill: undefined, imgCopiesKey: undefined };
     const n = name.trim();
     if (!n) { toast('Введите название!'); return; }
     if (editId) {
-      updatePlaylist(editId, { name: n, desc: desc.trim(), img, imgCrop, imgStill, imgThumb, imgCopiesKey: imgThumb ? copiesKey(imgCrop) : undefined });
+      updatePlaylist(editId, { name: n, desc: desc.trim(), img, imgCrop, ...copies });
       closeSheet();
       toast('Плейлист обновлён');
+      setTimeout(refreshGifCopies, 600); // копии обложки-GIF для песен — когда шторка уехала
     } else {
-      const pl = addPlaylist({ name: n, desc: desc.trim(), img, imgCrop, imgStill, imgThumb, imgCopiesKey: imgThumb ? copiesKey(imgCrop) : undefined });
+      const pl = addPlaylist({ name: n, desc: desc.trim(), img, imgCrop });
       closeSheet();
       toast('Плейлист создан: ' + n);
+      setTimeout(refreshGifCopies, 600);
       onCreated?.(pl);
     }
   };

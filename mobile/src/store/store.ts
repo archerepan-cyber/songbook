@@ -62,13 +62,30 @@ function set(next: Partial<AppState>, quiet = false) {
   }, 300);
 }
 
-/** Обложки-GIF, выбранные раньше, получают неподвижный кадр для песен (один раз, в фоне). */
+/**
+ * Обложки-GIF: маленькие копии для песен (анимация и неподвижный кадр) по текущей рамке.
+ * В фоне, по одной обложке; зовётся после запуска и после сохранения плейлиста.
+ * Копии устарели (другая рамка или новый GIF) — переделываются.
+ */
+let copiesRun: Promise<void> | null = null;
+let copiesAgain = false;
+export function refreshGifCopies() {
+  if (copiesRun) { copiesAgain = true; return; }
+  copiesRun = makeGifStills().catch(() => {}).finally(() => {
+    copiesRun = null;
+    if (copiesAgain) { copiesAgain = false; refreshGifCopies(); }
+  });
+}
 async function makeGifStills() {
-  for (const pl of state.playlists) {
+  for (const pl0 of state.playlists) {
+    const pl = state.playlists.find((p) => p.id === pl0.id);
+    if (!pl) continue;
     if (!pl.img.startsWith('data:image/gif')) continue;
     const key = copiesKey(pl.imgCrop);
     if (pl.imgThumb && pl.imgStill && pl.imgCopiesKey === key) continue;
     const c = await gifCopies(pl.img, pl.imgCrop);
+    const now = state.playlists.find((p) => p.id === pl.id);
+    if (!now || now.img !== pl.img || copiesKey(now.imgCrop) !== key) continue; // пока делали — обложку сменили
     if (c.anim && c.still) set({ playlists: state.playlists.map((p) => (p.id === pl.id ? { ...p, imgThumb: c.anim, imgStill: c.still, imgCopiesKey: key } : p)) });
   }
 }
@@ -84,7 +101,7 @@ export async function loadState() {
   } catch {}
   loaded = true;
   emit();
-  setTimeout(() => { makeGifStills().catch(() => {}); }, 1500);
+  setTimeout(refreshGifCopies, 1500);
 }
 
 // ── Чтение ──
