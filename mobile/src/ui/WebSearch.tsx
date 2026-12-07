@@ -4,7 +4,8 @@
 // ищет каждую песню и заполняет её аккордами и текстом.
 
 import { type ComponentType, type Ref, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import Animated, { SlideInDown, SlideOutDown } from 'react-native-reanimated';
 import WebViewBase, { type WebViewMessageEvent, type WebViewNavigation } from 'react-native-webview';
 import type { IOSWebViewProps } from 'react-native-webview/lib/WebViewTypes';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -87,6 +88,7 @@ export function WebSearchHost() {
   // Открыли — сразу поиск по запросу (или по первой песне очереди)
   useEffect(() => {
     if (!r) return;
+    Keyboard.dismiss();
     filled.current = 0;
     setQi(0);
     setMsg('');
@@ -165,7 +167,9 @@ export function WebSearchHost() {
   const qn = r.queue?.length || 0;
 
   return (
-    <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={close}>
+    // Не Modal: WebView внутри Modal на новой архитектуре молча роняет приложение.
+    // Слой поверх всего приложения (над вкладками), выезжает снизу.
+    <Animated.View entering={SlideInDown.duration(280)} exiting={SlideOutDown.duration(220)} style={styles.layer}>
       <View style={[styles.root, { backgroundColor: theme.bg2, paddingTop: insets.top }]}>
         <View style={styles.top}>
           <Pressable hitSlop={10} onPress={close} style={styles.icon}><Ionicons name="close" size={26} color={C.text} /></Pressable>
@@ -220,7 +224,7 @@ export function WebSearchHost() {
           </Pressable>
         </View>
       </View>
-    </Modal>
+    </Animated.View>
   );
 }
 
@@ -230,6 +234,7 @@ function qQuery(id: string | undefined): string {
 }
 
 const styles = themed(() => StyleSheet.create({
+  layer: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 50, elevation: 50 },
   root: { flex: 1 },
   top: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 8 },
   icon: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
