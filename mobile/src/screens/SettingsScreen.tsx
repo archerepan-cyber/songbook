@@ -156,11 +156,15 @@ function SizeToggle() {
   const [on, setOn] = useState<number>(size);
   const [w, setW] = useState(0);
   const v = useRef(new Animated.Value(size)).current;
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pick = (next: 0 | 1 | 2) => {
     if (next === on) return;
     setOn(next);
     Animated.timing(v, { toValue: next, duration: 120, useNativeDriver: true }).start();
-    setSize(next);
+    // Списки перестраиваем, когда подсветка уже доехала: иначе iPhone сначала
+    // занят перестройкой, и подсветка стоит на месте.
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => setSize(next), 140);
   };
   const cell = (w - 8 - 8) / 3;
   return (
