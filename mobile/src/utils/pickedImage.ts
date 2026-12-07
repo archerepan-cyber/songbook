@@ -1,4 +1,5 @@
 import type { ImagePickerAsset } from 'expo-image-picker';
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 
 /** GIF ли выбранная картинка (по типу или по имени файла). */
 function isGif(a: ImagePickerAsset): boolean {
@@ -21,15 +22,27 @@ async function fileBase64(uri: string): Promise<string> {
 
 /**
  * Картинка из галереи → data:-адрес для сохранения.
- * Поле base64 у пикера — всегда JPEG (у GIF остаётся только первый кадр),
- * поэтому GIF берём из самого файла, как сайт: анимация сохраняется.
+ * Пикер отдаёт файл как есть (без base64 и пережатия — это и было долго на фото 12+ Мп),
+ * а здесь он уменьшается до maxSide по длинной стороне и сжимается в JPEG.
+ * GIF берём из самого файла, как сайт: анимация сохраняется.
  */
-export async function pickedImageUri(a: ImagePickerAsset): Promise<string | null> {
+export async function pickedImageUri(a: ImagePickerAsset, maxSide = 600): Promise<string | null> {
   if (isGif(a)) {
     try {
       const b64 = await fileBase64(a.uri);
       if (b64) return `data:image/gif;base64,${b64}`;
     } catch {}
   }
+  try {
+    const big = Math.max(a.width || 0, a.height || 0);
+    const ctx = ImageManipulator.manipulate(a.uri);
+    if (big > maxSide) ctx.resize((a.width || 0) >= (a.height || 0) ? { width: maxSide } : { height: maxSide });
+    const img = await ctx.renderAsync();
+    const res = await img.saveAsync({ format: SaveFormat.JPEG, compress: 0.75, base64: true });
+    if (res.base64) return `data:image/jpeg;base64,${res.base64}`;
+  } catch {}
   return a.base64 ? `data:image/jpeg;base64,${a.base64}` : null;
 }
+
+/** Опции галереи: файл без base64 и без пережатия — открывается и отдаёт фото быстро. */
+export const PICK_FAST = { mediaTypes: ['images'] as ['images'], quality: 1 };

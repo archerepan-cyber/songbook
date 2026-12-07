@@ -10,7 +10,7 @@ import {
 } from '../store/store';
 import { openSong } from '../nav/nav';
 import { autoFormatLyrics } from '../utils/lyrics';
-import { pickedImageUri } from '../utils/pickedImage';
+import { PICK_FAST, pickedImageUri } from '../utils/pickedImage';
 import { Buttons, Field, Input, PlaylistCover, Sheet } from '../ui/common';
 import { C, useTheme, themed } from '../ui/theme';
 import { toast } from '../ui/Toast';
@@ -146,7 +146,7 @@ function PlaylistFormSheet({ visible, editId, onCreated }: {
   }, [visible, editId]);
 
   const pick = async () => {
-    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.4, base64: true });
+    const res = await ImagePicker.launchImageLibraryAsync({ ...PICK_FAST, allowsEditing: true, aspect: [1, 1] });
     if (res.canceled || !res.assets?.[0]) return;
     const uri = await pickedImageUri(res.assets[0]);
     if (uri) setImg(uri);

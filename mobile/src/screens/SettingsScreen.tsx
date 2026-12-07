@@ -14,7 +14,7 @@ import { ROLES, colorsFromPhoto, schemeFromColors } from '../ui/scheme';
 import { openSheet } from '../sheets/sheets';
 import { toast } from '../ui/Toast';
 import { hslToHex } from '../utils/misc';
-import { pickedImageUri } from '../utils/pickedImage';
+import { PICK_FAST, pickedImageUri } from '../utils/pickedImage';
 
 const PRESETS: [string, string][] = [
   ['#121212', 'Чёрный'], ['#B8A04B', 'Бежевый'], ['#BA7272', 'Розовый'], ['#3d2a1a', 'Cacao'],
@@ -30,9 +30,10 @@ export function SettingsScreen() {
   const [hue, setHue] = useState(210);
 
   const pickImage = async () => {
-    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], base64: true, quality: 0.5 });
+    const res = await ImagePicker.launchImageLibraryAsync(PICK_FAST);
     if (res.canceled || !res.assets?.[0]) return;
-    const uri = await pickedImageUri(res.assets[0]);
+    // Фон — по размеру экрана iPhone (длинная сторона ~2800 px), этого хватает для чёткости
+    const uri = await pickedImageUri(res.assets[0], 2000);
     if (uri) setPrefs({ bg: { type: 'image', uri } });
   };
 
