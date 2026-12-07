@@ -13,6 +13,8 @@ export type ReorderScrollCtx = {
   scrollBy: (delta: number) => number;
   /** Верх и низ видимой части списка на экране (низ — над панелью вкладок) */
   getEdges: () => { top: number; bottom: number };
+  /** Позвать fn, когда прокрутка остановилась (бегущие строки проверяют, видно ли их). */
+  onSettle: (fn: () => void) => () => void;
 };
 
 const Ctx = createContext<ReorderScrollCtx | null>(null);
@@ -29,6 +31,13 @@ export function ReorderScrollView({ bottomInset = 0, children, onScroll, ...rest
   const inset = useRef(bottomInset);
   inset.current = bottomInset;
 
+  const settleSubs = useRef(new Set<() => void>()).current;
+  const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const settleSoon = () => {
+    if (settleTimer.current) clearTimeout(settleTimer.current);
+    settleTimer.current = setTimeout(() => settleSubs.forEach((f) => f()), 150);
+  };
+
   const ctx = useMemo<ReorderScrollCtx>(() => ({
     getOffset: () => off.current,
     scrollBy: (delta) => {
@@ -41,11 +50,14 @@ export function ReorderScrollView({ bottomInset = 0, children, onScroll, ...rest
       return off.current;
     },
     getEdges: () => ({ top: view.current.top, bottom: view.current.top + view.current.h - inset.current }),
+    onSettle: (fn) => { settleSubs.add(fn); return () => { settleSubs.delete(fn); }; },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }), []);
 
   const remeasure = () => {
     box.current?.measureInWindow((_x: number, y: number, _w: number, h: number) => {
       if (h > 0) view.current = { top: y, h };
+      settleSoon();
     });
   };
 
@@ -55,8 +67,8 @@ export function ReorderScrollView({ bottomInset = 0, children, onScroll, ...rest
         <SwipeScrollView
           ref={scroll}
           scrollEventThrottle={16}
-          onScroll={(e) => { off.current = e.nativeEvent.contentOffset.y; onScroll?.(e); }}
-          onContentSizeChange={(_, h) => { contentH.current = h; }}
+          onScroll={(e) => { off.current = e.nativeEvent.contentOffset.y; settleSoon(); onScroll?.(e); }}
+          onContentSizeChange={(_, h) => { contentH.current = h; settleSoon(); }}
           {...rest}
         >
           {children}

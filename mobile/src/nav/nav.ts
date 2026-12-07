@@ -24,6 +24,8 @@ function set(patch: Partial<NavState>) { nav = { ...nav, ...patch }; listeners.f
 
 export const useNav = () => useSyncExternalStore(subscribe, () => nav);
 export const getNav = () => nav;
+/** Открыт ли сейчас экран s (null — «неважно», всегда да). Перерисовка только при смене ответа. */
+export const useIsScreen = (s: Screen | null) => useSyncExternalStore(subscribe, () => s == null || nav.screen === s);
 
 /** Какая вкладка подсвечена внизу. */
 export const tabOf = (s: Screen): Tab => (s === 'songs' || s === 'detail' ? 'pl' : s);

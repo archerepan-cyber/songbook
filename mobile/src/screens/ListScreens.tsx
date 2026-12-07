@@ -11,7 +11,7 @@ import {
 import { getNav, goBack, openPlaylist, openSong } from '../nav/nav';
 import { openSheet } from '../sheets/sheets';
 import { AddButton, Empty, Header, IconBtn, SearchBar, SectionLabel } from '../ui/common';
-import { PlaylistRow, SongRow } from '../ui/Rows';
+import { MarqueeScreenCtx, PlaylistRow, SongRow } from '../ui/Rows';
 import { ReorderList } from '../ui/ReorderList';
 import { ReorderGrid } from '../ui/ReorderGrid';
 import { ReorderScrollView } from '../ui/ReorderScroll';
@@ -87,6 +87,7 @@ export function PlaylistsScreen() {
   const loose = looseSongs(s);
 
   return (
+    <MarqueeScreenCtx.Provider value="pl">
     <View style={styles.root}>
       <Header title="Плейлисты" right={<AddButton onPress={() => openSheet({ kind: 'addChoice' })} />}>
         <SearchBar value={q} onChangeText={setQ} />
@@ -121,6 +122,7 @@ export function PlaylistsScreen() {
         ) : null}
       </ReorderScrollView>
     </View>
+    </MarqueeScreenCtx.Provider>
   );
 }
 
@@ -135,6 +137,7 @@ export function RepertoireScreen() {
   const list = s.songs.filter((x) => matches(x, query));
 
   return (
+    <MarqueeScreenCtx.Provider value="rep">
     <View style={styles.root}>
       <Header title="Весь репертуар" right={<IconBtn name="copy-outline" onPress={copyRepertoire} />}>
         <SearchBar value={q} onChangeText={setQ} />
@@ -143,6 +146,7 @@ export function RepertoireScreen() {
         {list.length ? <SongList songs={list} reorderKey={null} /> : <Empty icon="🎵" text="Нет песен" />}
       </ReorderScrollView>
     </View>
+    </MarqueeScreenCtx.Provider>
   );
 }
 
@@ -163,6 +167,7 @@ export function SongsScreen({ playlistId }: { playlistId: string }) {
   const list = (pl ? playlistSongs(s, pl) : s.songs).filter((x) => matches(x, query));
 
   return (
+    <MarqueeScreenCtx.Provider value="songs">
     <View style={styles.root}>
       <Header title={pl?.name || 'Песни'} right={<AddButton onPress={() => openSheet({ kind: 'songForm', playlistId: pl?.id })} />}>
         <SearchBar value={q} onChangeText={setQ} />
@@ -171,6 +176,7 @@ export function SongsScreen({ playlistId }: { playlistId: string }) {
         {list.length ? <SongList songs={list} reorderKey={pl?.id ?? null} /> : <Empty icon="🎵" text="Нет песен. Нажмите Add!" />}
       </ReorderScrollView>
     </View>
+    </MarqueeScreenCtx.Provider>
   );
 }
 

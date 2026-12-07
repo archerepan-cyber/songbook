@@ -1,6 +1,6 @@
 // Строки списков: плейлист и песня
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -9,6 +9,8 @@ import type { Playlist, Song } from '../types';
 import { pluralSongs } from '../utils/misc';
 import { C, themed } from './theme';
 import { guard, onSwipeStart } from '../nav/swipe';
+import { useIsScreen, type Screen } from '../nav/nav';
+import { useReorderScroll } from './ReorderScroll';
 import { PlaylistCover, SongCover } from './common';
 import { dotSize, dotStyle, useGrid } from './ReorderGrid';
 
@@ -148,20 +150,47 @@ const MQ_SPEED = 30;   // бегущая строка: пикселей в се�
 const MQ_GAP = 40;     // промежуток между концом текста и его началом, которое выплывает следом
 const MQ_PAUSE = 1500; // в начальном положении текст стоит, чтобы его можно было прочитать
 
+/** Какой экран рисует списки (ListScreens): бегущие строки крутятся, только пока он открыт. */
+export const MarqueeScreenCtx = createContext<Screen | null>(null);
+
 /**
  * Строка в одну линию. Влезает — стоит на месте. Не влезает — бежит по кругу сама:
  * за последним словом через промежуток выплывает начало (текст нарисован дважды),
  * дойдя до исходного положения, стоит MQ_PAUSE и бежит снова.
+ * Бежит, только если её экран открыт и сама строка видна (иначе стоит — не грузит iPhone).
  */
 export function Marquee({ text, style }: { text: string; style: StyleProp<TextStyle> }) {
-  const [boxW, setBoxW] = useState(0);
-  const [w, setW] = useState(0);
+  const screen = useContext(MarqueeScreenCtx);
+  const active = useIsScreen(screen);
+  const sc = useReorderScroll();
+  const box = useRef<React.ComponentRef<typeof View>>(null);
+  const boxW = useRef(0);
+  const textW = useRef(0);
+  const [over, setOver] = useState(0); // 0 — влезает, иначе ширина текста
+  const [vis, setVis] = useState(!sc);
   const x = useRef(new Animated.Value(0)).current;
-  const over = boxW > 0 && w > boxW + 1;
+
+  // Одна перерисовка, и только если ответ «влезает / нет» поменялся
+  const check = () => {
+    const o = boxW.current > 0 && textW.current > boxW.current + 1 ? Math.ceil(textW.current) : 0;
+    setOver((p) => (p === o ? p : o));
+  };
+  useEffect(() => {
+    if (!sc || !over) return;
+    const look = () => box.current?.measureInWindow((_x: number, y: number, _w: number, h: number) => {
+      const { top, bottom } = sc.getEdges();
+      const v = h > 0 && y + h > top - 20 && y < bottom + 20;
+      setVis((p) => (p === v ? p : v));
+    });
+    look();
+    return sc.onSettle(look);
+  }, [sc, over]);
+
+  const run = over > 0 && vis && active;
   useEffect(() => {
     x.setValue(0);
-    if (!over) return;
-    const dist = w + MQ_GAP;
+    if (!run) return;
+    const dist = over + MQ_GAP;
     const a = Animated.loop(Animated.sequence([
       Animated.delay(MQ_PAUSE),
       Animated.timing(x, { toValue: -dist, duration: (dist / MQ_SPEED) * 1000, easing: Easing.linear, useNativeDriver: true }),
@@ -169,11 +198,12 @@ export function Marquee({ text, style }: { text: string; style: StyleProp<TextSt
     ]));
     a.start();
     return () => a.stop();
-  }, [over, w, x]);
+  }, [run, over, x]);
+
   return (
-    <View style={styles.mqBox} onLayout={(e) => setBoxW(e.nativeEvent.layout.width)}>
+    <View ref={box} style={styles.mqBox} onLayout={(e) => { boxW.current = e.nativeEvent.layout.width; check(); }}>
       <Animated.View style={[styles.mqRow, { transform: [{ translateX: x }] }]}>
-        <Text style={style} onLayout={(e) => setW(e.nativeEvent.layout.width)}>{text}</Text>
+        <Text style={style} onLayout={(e) => { textW.current = e.nativeEvent.layout.width; check(); }}>{text}</Text>
         {over ? <Text style={[style, { marginLeft: MQ_GAP }]}>{text}</Text> : null}
       </Animated.View>
     </View>
