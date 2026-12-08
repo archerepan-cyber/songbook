@@ -7,12 +7,13 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { FadeIn, FadeOut, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useKeepAwake } from 'expo-keep-awake';
+import { Ionicons } from '@expo/vector-icons';
 
 import type { Song } from '../types';
 import { getState, setFavColor, setPrefs, setPrefsQuiet, toggleFav, updateSong, useAppState } from '../store/store';
 import { useNav } from '../nav/nav';
 import { SwipeScrollView, setSwipeEditing, usePagerLock } from '../nav/swipe';
-import { autoFormatLyrics, parseLyrics } from '../utils/lyrics';
+import { autoFormatLyrics, parseLyrics, withoutChords } from '../utils/lyrics';
 import { clamp } from '../utils/misc';
 import { C, TAB_H, useTheme, themed } from '../ui/theme';
 import { alpha } from '../ui/scheme';
@@ -318,7 +319,15 @@ export function SongScreen() {
   });
   const heartColor = favWheel.preview || (song && app.favColors[song.id]) || C.text;
 
-  const lines = useMemo(() => parseLyrics(song?.lyrics || ''), [song?.lyrics]);
+  // «Текст с аккордами» / «Текст без аккордов» — шестерёнка рядом с ✎
+  const withChords = !!app.prefs.chordsInText;
+  const [viewMenu, setViewMenu] = useState(false);
+  const lines = useMemo(() => {
+    const all = parseLyrics(song?.lyrics || '');
+    return withChords ? all : withoutChords(all);
+  }, [song?.lyrics, withChords]);
+  // С аккордами слова — тем же ровным шрифтом, что и аккорды, иначе аккорды съезжают с мест
+  const mono = withChords && lines.some((l) => l.kind === 'chord');
   const firstLyric = lines.findIndex((l) => l.kind === 'lyric');
 
   if (!song) return <View style={styles.root} />;
@@ -394,12 +403,19 @@ export function SongScreen() {
                   return <Text key={l.key} style={[styles.section, { fontSize: fz(11), marginTop: fz(32), marginBottom: fz(14) }]}>{l.text}</Text>;
                 }
                 if (l.kind === 'chord') {
-                  return <Text key={l.key} style={[styles.chord, { fontSize: fz(15), lineHeight: fz(21), fontWeight: chordW }]}>{l.text}</Text>;
+                  return <Text key={l.key} style={[styles.chord, mono ? { fontSize: fz(15), lineHeight: fz(20), marginBottom: 0 } : { fontSize: fz(15), lineHeight: fz(21) }, { fontWeight: chordW }]}>{l.text}</Text>;
                 }
+                const after = mono && lines[i + 1]?.kind === 'chord';
                 return (
-                  <Text key={l.key} style={[styles.lyric, { fontSize: fz(22), lineHeight: fz(27.5), marginBottom: fz(18), fontWeight: lyricW }]}>
-                    {l.text}
+                  <Text
+                    key={l.key}
+                    style={mono
+                      ? [styles.lyricMono, { fontSize: fz(15), lineHeight: fz(20), marginBottom: fz(after ? 10 : 4), fontWeight: lyricW }]
+                      : [styles.lyric, { fontSize: fz(22), lineHeight: fz(27.5), marginBottom: fz(18), fontWeight: lyricW }]}
+                  >
+                    {mono ? l.raw ?? l.text : l.text}
                     {i === firstLyric ? <Text style={styles.inlinePencil} onPress={toggleMetaEdit}>{'  ✎'}</Text> : null}
+                    {i === firstLyric ? <Text style={styles.inlineGear} onPress={() => setViewMenu(true)}>{'   ⚙\uFE0E'}</Text> : null}
                   </Text>
                 );
               })}
@@ -436,6 +452,23 @@ export function SongScreen() {
 
       {/* «Версия 2» — правка песни: та же шторка, что «Добавить песню» («версия 1»):
           те же поля, кнопки, анимация появления, свайп вниз, подъём над клавиатурой */}
+      {/* Шестерёнка рядом с ✎: как показывать текст */}
+      <Sheet visible={viewMenu} onClose={() => setViewMenu(false)} title="Вид текста" scroll={false}>
+        {[
+          { on: false, label: 'Текст без аккордов' },
+          { on: true, label: 'Текст с аккордами' },
+        ].map((o) => (
+          <Pressable
+            key={o.label}
+            style={({ pressed }) => [styles.viewRow, pressed && { opacity: 0.6 }]}
+            onPress={() => { setPrefs({ chordsInText: o.on }); setViewMenu(false); }}
+          >
+            <Text style={styles.viewTxt}>{o.label}</Text>
+            {withChords === o.on ? <Ionicons name="checkmark" size={22} color={C.accent} /> : null}
+          </Pressable>
+        ))}
+      </Sheet>
+
       <Sheet visible={metaEdit} onClose={closeMetaEdit} title="Редактировать песню" full>
         <Field label="Название *"><Input value={mTitle} onChangeText={setMTitle} placeholder="Название песни" /></Field>
         <Field label="Исполнитель"><Input value={mArtist} onChangeText={setMArtist} placeholder="Исполнитель" /></Field>
@@ -486,6 +519,10 @@ const styles = themed(() => StyleSheet.create({
   chord: { color: C.chord, fontFamily: Platform.select({ ios: 'Menlo', default: 'monospace' }), marginBottom: 2 },
   lyric: { color: C.text, letterSpacing: -0.2 },
   inlinePencil: { color: C.text3, fontSize: 20, fontWeight: '400' },
+  inlineGear: { color: C.text3, fontSize: 20, fontWeight: '400' },
+  lyricMono: { color: C.text, fontFamily: Platform.select({ ios: 'Menlo', default: 'monospace' }) },
+  viewRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 16, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.sep },
+  viewTxt: { color: C.text, fontSize: 17 },
   noLyrics: { color: C.text3, fontSize: 17, marginTop: 20 },
 
   showZone: { position: 'absolute', top: 0, left: 0, right: 0, height: 44 },

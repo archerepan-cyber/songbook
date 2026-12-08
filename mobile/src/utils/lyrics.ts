@@ -58,7 +58,7 @@ export function normalizeLyrics(text: string): string {
 
 // ── Разбор строк для экрана песни ──
 export type LineKind = 'section' | 'chord' | 'gap' | 'lyric';
-export type Line = { key: string; kind: LineKind; text: string };
+export type Line = { key: string; kind: LineKind; text: string; raw?: string };
 
 /** Один аккорд: Am, F#m7, Cmaj7, A7sus4, Dm6/F, H7, C#m7b5, Esus2… */
 export const CHORD_TOKEN_RE = /^[A-H][#b]?(m|maj|min|dim|aug|sus|add|M)?[0-9]*(sus[24]?|add[0-9]+|maj[0-9]*|dim[0-9]*|aug|[b#+-][0-9]+|[0-9]+)*(\/[A-H][#b]?)?\*?$/;
@@ -78,6 +78,24 @@ export function parseLyrics(lyrics: string): Line[] {
     if (!t) return { key: String(i), kind: 'gap', text: '' };
     if (/^\[.+\]$/.test(t)) return { key: String(i), kind: 'section', text: t.slice(1, -1) };
     if (isChordLine(t)) return { key: String(i), kind: 'chord', text: raw.replace(/\s+$/, '') };
-    return { key: String(i), kind: 'lyric', text: t };
+    return { key: String(i), kind: 'lyric', text: t, raw: raw.replace(/\s+$/, '') };
   });
+}
+
+/** «Текст без аккордов»: строки аккордов скрыты, части без слов (вступление, проигрыш) — тоже. */
+export function withoutChords(lines: Line[]): Line[] {
+  const out: Line[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    if (l.kind === 'chord') continue;
+    if (l.kind === 'section') {
+      let j = i + 1;
+      while (j < lines.length && lines[j].kind !== 'section' && lines[j].kind !== 'lyric') j++;
+      if (j >= lines.length || lines[j].kind !== 'lyric') continue;
+    }
+    if (l.kind === 'gap' && (!out.length || out[out.length - 1].kind === 'gap')) continue;
+    out.push(l);
+  }
+  while (out.length && out[out.length - 1].kind === 'gap') out.pop();
+  return out;
 }

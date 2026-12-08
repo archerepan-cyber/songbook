@@ -25,7 +25,7 @@ export type Taken = {
   title: string;
   artist: string;
   key: string;       // «Am - G - Em - C» — в поле «Тональность / Аккорды»
-  lyrics: string;    // чистый текст без аккордов
+  lyrics: string;    // текст; строки аккордов над словами остаются (видны в режиме «с аккордами»)
   /** Название и исполнитель точные (из каталога Apple или из разметки сайта). */
   sure: boolean;
 };
@@ -111,13 +111,10 @@ export function isSearchPage(url: string): boolean {
 const LABEL_WORDS = 'куплет|verse|припев|chorus|бридж|bridge|проигрыш|вступление|интро|аутро|кода|концовка|intro|outro|pre-?chorus|пред-?припев|solo|соло|instrumental|interlude|refrain';
 const LABEL_LINE = new RegExp(`^\\[?\\s*(${LABEL_WORDS})\\s*\\d*\\s*\\]?\\s*:?\\s*(x\\s*\\d+|\\d+\\s*р(аза)?)?\\s*$`, 'i');
 const LABEL_HEAD = new RegExp(`^\\[?\\s*((?:${LABEL_WORDS})\\s*\\d*)\\s*\\]?\\s*:\\s*(.*)$`, 'i');
-/** Части без слов (вступление, проигрыш…) — в тексте без аккордов им нечего показывать. */
-const NO_WORDS_PART = /^(проигрыш|вступление|интро|аутро|кода|концовка|intro|outro|solo|соло|instrumental|interlude)/i;
 
 /** Строка-мусор со страницы: «Показать аккорды», «Тональность», разделители. */
 const JUNK_LINE = /^(показать|скрыть|транспон|тональност|аппликатур|автопрокрутк|печать|распечат|поделиться|скачать|аккорды(\s+(для|к|песни))?\s*:?\s*$|комментари|добавить|смотреть|видео|разбор|capo|каподастр|tuning|строй|бой|перебор|ритм|strumming)/i;
 
-const MID_WORD_MARK = new RegExp(`([A-Za-zА-Яа-яЁё])${MARK}+([a-zа-яё])`, 'g');
 /** Служебные строки сайта. Сильные слова — убираем строку всегда (если она короткая);
  *  слабые (бывают и в песнях: «на бешеной скорости») — только в служебном виде:
  *  с цифрами, двоеточием или из 1–3 слов («Скорость: 2», «Скорость прокрутки»). */
@@ -133,59 +130,122 @@ const pushChord = (list: string[], c: string) => {
 
 export type Parsed = { key: string; lyrics: string; chordCount: number };
 
-/** null — на странице не нашлось ничего похожего на песню. */
+/** Строка аккордов из пар (колонка, аккорд): каждый аккорд на своём месте, между ними хотя бы пробел. */
+function chordRow(items: { col: number; name: string }[]): string {
+  let s = '';
+  for (const { col, name } of items) {
+    if (s.length < col) s += ' '.repeat(col - s.length);
+    else if (s.length) s += ' ';
+    s += name;
+  }
+  return s;
+}
+
+/** null — на странице не нашлось ничего похожего на песню.
+ *  В тексте остаются строки аккордов над словами (как на сайте) — на экране песни их
+ *  видно в режиме «Текст с аккордами»; в режиме «без аккордов» они скрыты. */
 export function parsePage(g: PageGrab): Parsed | null {
   const chords: string[] = [];
-  (g.chords || []).forEach((c) => pushChord(chords, c));
+  const seq = (g.chords || []).map((c) => c.trim());   // аккорды-элементы по порядку (вместо меток)
+  let si = 0;
+  seq.forEach((c) => pushChord(chords, c));
 
-  let raw = (g.text || '').replace(/\r\n?/g, '\n').replace(/[   ]/g, ' ').replace(/\t/g, ' ');
+  let raw = (g.text || '').replace(/\r\n?/g, '\n').replace(/[   ]/g, ' ').replace(/\t/g, '    ');
   // Весь текст страницы: только кусок от первой до последней строки аккордов (+ хвост слов)
   if (g.source === 'body') raw = cutAroundChords(raw.split('\n')).join('\n');
 
   const out: string[] = [];
+  const pushLabel = (name: string, rest: string) => {
+    out.push(`[${cap(name.trim().replace(/\s+/g, ' '))}]`);
+    if (rest.trim()) { rest.trim().split(/\s+/).forEach((w) => pushChord(chords, w)); out.push(rest.trim()); }
+  };
+
   for (const line0 of raw.split('\n')) {
-    let line = line0;
+    let line = line0.replace(/\s+$/, '');
+    let above = '';   // строка аккордов, собранная из меток/скобок этой строки
     if (line.includes(MARK)) {
-      // аккорд посреди слова («Тё[Am]плое») — склеиваем, между словами — пробел
-      line = line.replace(MID_WORD_MARK, '$1$2').split(MARK).join(' ');
-      if (!line.trim() || /^[\s|\-–—.,:()x×\d]*$/.test(line)) continue;      // строка, где были только аккорды
+      // Метки — места аккордов. Строка только из аккордов — аккорды на своих колонках
+      // (с учётом длины предыдущих); аккорды посреди слов — строка аккордов над словами.
+      const inText: { col: number; name: string }[] = [];
+      let plain = '';
+      let full = '';   // строка, как на сайте (метки снова заменены аккордами)
+      for (const ch of line) {
+        if (ch === MARK) {
+          const name = seq[si++] || '';
+          inText.push({ col: plain.length, name });
+          full += name;
+        } else { plain += ch; full += ch; }
+      }
+      const words = plain.replace(/[\s|\-–—.,:()x×\d}{]/g, '');
+      if (!words) {
+        // только аккорды (и «}x2», «|») — как на сайте, аккорды на своих местах
+        if (full.trim()) out.push(full.replace(/\s+$/, ''));
+        continue;
+      }
+      const head = full.trim().match(LABEL_HEAD);
+      if (head && head[2] && isChordLine(head[2].replace(/[}{|]/g, ' '))) {
+        // «Вступление: Am D F }x2 F» — подпись части и её аккорды
+        pushLabel(head[1], head[2]);
+        continue;
+      }
+      above = chordRow(inText.filter((x) => x.name));
+      line = plain.replace(/\s+$/, '');
     }
     const t = line.trim();
     if (!t) { out.push(''); continue; }
     // «Вступление: Am C Dm G» / «Припев:» / «[Куплет 2]»
     const head = t.match(LABEL_HEAD);
-    if (head && (!head[2] || isChordLine(head[2]))) {
-      if (head[2]) head[2].split(/\s+/).forEach((w) => pushChord(chords, w));
-      out.push(`[${cap(head[1].trim().replace(/\s+/g, ' '))}]`);
-      continue;
-    }
+    if (head && (!head[2] || isChordLine(head[2]))) { pushLabel(head[1], head[2] || ''); continue; }
     if (LABEL_LINE.test(t)) { out.push(`[${cap(t.replace(/[[\]:]/g, '').trim())}]`); continue; }
-    if (isChordLine(t)) { t.split(/\s+/).forEach((w) => pushChord(chords, w)); continue; }
+    if (isChordLine(t)) { t.split(/\s+/).forEach((w) => pushChord(chords, w)); out.push(line); continue; }
     if (JUNK_LINE.test(t) || /^[\d\s.,:;|/\\\-–—_=+*#()]+$/.test(t)) continue;
     if (isServiceLine(t)) continue;
-    // Аккорды прямо в строке: «[Am]Тёплое [C]место»
-    const clean = t.replace(/\[([A-H][^\]\s]{0,10})\]/g, (m, c: string) => {
-      if (!CHORD_TOKEN_RE.test(c)) return m;
-      pushChord(chords, c);
-      return '';
-    });
-    out.push(clean.replace(/\s{2,}/g, ' ').trim());
+    // Аккорды прямо в строке: «[Am]Тёплое [C]место» — в строку аккордов над словами
+    let lyric = line;
+    if (/\[[A-H][^\]\s]{0,10}\]/.test(line)) {
+      const items: { col: number; name: string }[] = [];
+      let plain = '';
+      line.replace(/\[([A-H][^\]\s]{0,10})\]|([\s\S])/g, (m, c: string | undefined, ch: string | undefined) => {
+        if (c && CHORD_TOKEN_RE.test(c)) { pushChord(chords, c); items.push({ col: plain.length, name: c }); } else plain += c ? m : ch;
+        return m;
+      });
+      if (items.length) { above = chordRow(items); lyric = plain; }
+    }
+    if (above.trim()) out.push(above);
+    out.push(lyric.replace(/\s+$/, ''));
   }
 
-  // Подписи без слов под ними (вступление, проигрыш, пустые части) — убираем
+  // Отступы: строка аккордов и строка слов под ней сдвигаются вместе — слова с начала строки
+  for (let i = 0; i < out.length; i++) {
+    const l = out[i];
+    if (!l.trim() || /^\[.+\]$/.test(l)) { out[i] = l.trim(); continue; }
+    if (isChordLine(l)) {
+      const nx = out[i + 1];
+      if (nx && nx.trim() && !isChordLine(nx) && !/^\[.+\]$/.test(nx.trim())) {
+        const ind = Math.min(nx.length - nx.trimStart().length, l.length - l.trimStart().length);
+        out[i] = l.slice(ind);
+        out[i + 1] = nx.slice(ind).replace(/^\s+/, '');
+        i++;
+      } else out[i] = l.trim();
+      continue;
+    }
+    out[i] = l.trim().replace(/\s{2,}/g, ' ');
+  }
+
+  // Подписи, под которыми ничего нет (ни слов, ни аккордов) — убираем
   const lines: string[] = [];
   for (let i = 0; i < out.length; i++) {
     const l = out[i];
     if (/^\[.+\]$/.test(l)) {
       let j = i + 1;
       while (j < out.length && !out[j]) j++;
-      if (j >= out.length || /^\[.+\]$/.test(out[j]) || NO_WORDS_PART.test(l.slice(1, -1))) continue;
+      if (j >= out.length || /^\[.+\]$/.test(out[j])) continue;
     }
     lines.push(l);
   }
 
   const text = lines.join('\n').replace(/\n{3,}/g, '\n\n').replace(/^\n+|\n+$/g, '');
-  const words = lines.filter((l) => l && !/^\[.+\]$/.test(l));
+  const words = lines.filter((l) => l && !/^\[.+\]$/.test(l) && !isChordLine(l));
   if (words.length < 2) return null;
   return { key: chords.slice(0, 16).join(' - '), lyrics: text, chordCount: chords.length };
 }
