@@ -153,6 +153,7 @@ export function WebSearchHost() {
   const [slots, setSlots] = useState<Slot[]>([{ key: 0, qi: -1, uri: 'about:blank', home: '' }, { key: 0, qi: -1, uri: 'about:blank', home: '' }]);
   // Пока из выдачи Google открывается сайт — вместо Google экран «Открываю страницу с аккордами…»
   const [hunt, setHunt] = useState<Record<number, boolean>>({});
+  const [backing, setBacking] = useState(false); // свайп с сайта: идём в выдачу Google
   const setHuntKey = (key: number, on: boolean) => setHunt((m) => (!!m[key] === on ? m : { ...m, [key]: on }));
   const startHunt = (key: number) => { setHuntKey(key, true); setTimeout(() => setHuntKey(key, false), 7000); };
   // Свой список страниц окна: где выдача Google, где сайты (чтобы ‹ с сайта вела в Google)
@@ -174,8 +175,11 @@ export function WebSearchHost() {
     swiping.current = false;
     if (pos >= W / 2 || left.current) return;
     if (onSite(navs.current[act].url) && slots[act].home) {
-      // на сайте свайп — как ‹: обратно в Google, браузер встаёт на место
-      pager.current?.scrollTo({ x: W, animated: true });
+      // на сайте свайп — как ‹: под сайтом была «выдача Google» (не приложение), браузер
+      // сразу встаёт на место, пока грузится выдача — заставка вместо сайта
+      pager.current?.scrollTo({ x: W, animated: false });
+      setBacking(true);
+      setTimeout(() => setBacking(false), 3000);
       back();
       return;
     }
@@ -386,7 +390,13 @@ export function WebSearchHost() {
       style={StyleSheet.absoluteFill}
       contentContainerStyle={{ flexGrow: 1 }}
     >
-      <View style={{ width: W }} pointerEvents="none" />
+      {/* Слева под браузером: на сайте — «выдача Google» (свайп ведёт туда), в Google — приложение */}
+      {onSite(nav.url) && slots[act].home ? (
+        <View style={[styles.under, { width: W, backgroundColor: theme.bg2, paddingTop: insets.top }]} pointerEvents="none">
+          <Ionicons name="logo-google" size={30} color={C.text3} />
+          <Text style={styles.underTxt}>К выдаче Google</Text>
+        </View>
+      ) : <View style={{ width: W }} pointerEvents="none" />}
       <View style={[styles.root, { width: W, backgroundColor: theme.bg2, paddingTop: insets.top }]}>
         <View style={styles.top}>
           <View style={[styles.field, { backgroundColor: theme.bg3 }]}>
@@ -433,17 +443,18 @@ export function WebSearchHost() {
                   }
                   navs.current[k] = n;
                   if (k === act) setNav(n);
+                  if (k === act && isSearchPage(st.url)) setBacking(false);
                 }}
               />
             </View>
           ) : null)) : null}
-          {hunt[slots[act].key] ? (
+          {hunt[slots[act].key] || backing ? (
             <View style={[styles.hunt, { backgroundColor: theme.bg2 }]}>
               <ActivityIndicator color={C.text3} />
-              <Text style={styles.huntTxt}>Открываю страницу с аккордами…</Text>
+              <Text style={styles.huntTxt}>{backing ? 'Открываю выдачу Google…' : 'Открываю страницу с аккордами…'}</Text>
             </View>
           ) : null}
-          {nav.loading && !hunt[slots[act].key] ? <View style={styles.spin}><ActivityIndicator color={C.text3} /></View> : null}
+          {nav.loading && !hunt[slots[act].key] && !backing ? <View style={styles.spin}><ActivityIndicator color={C.text3} /></View> : null}
           {msg ? <View style={styles.msgWrap} pointerEvents="none"><Text style={styles.msg}>{msg}</Text></View> : null}
           {done ? (
             <View style={[styles.doneWrap, { backgroundColor: theme.bg2 }]}>
@@ -500,6 +511,8 @@ const styles = themed(() => StyleSheet.create({
   queueTxt: { flex: 1, color: C.text, fontSize: 15, fontWeight: '600' },
   skip: { color: C.accent, fontSize: 15, fontWeight: '600' },
   hunt: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 4, alignItems: 'center', justifyContent: 'center', gap: 12 },
+  under: { alignItems: 'center', justifyContent: 'center', gap: 10 },
+  underTxt: { color: C.text3, fontSize: 15 },
   huntTxt: { color: C.text3, fontSize: 15 },
   slotOn: { opacity: 1, zIndex: 1 },
   slotOff: { opacity: 0, zIndex: 0 },
