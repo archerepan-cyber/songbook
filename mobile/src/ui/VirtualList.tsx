@@ -3,7 +3,7 @@
 // почти так же, как 30. Перетаскивание за «≡» — готовая библиотека
 // react-native-reorderable-list (она же сама прокручивает список у края).
 
-import { useMemo, useRef, type ReactElement, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { FlatList, Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Gesture } from 'react-native-gesture-handler';
 import { useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
@@ -96,6 +96,9 @@ export function VirtualList<T>({
   []);
 
   const draggable = !!onReorder;
+  // Пока песню держат, список не убирает далёкие строки (иначе пропадала бы и та, что под пальцем).
+  // Отпустили — снова рисуются только строки около экрана.
+  const [holding, setHolding] = useState(false);
 
   return (
     <ReorderScrollProvider value={ctx}>
@@ -113,8 +116,8 @@ export function VirtualList<T>({
           dragEnabled={draggable}
           // Тип: библиотека ждёт жест под именем из gesture-handler 2, по сути тот же Gesture.Pan()
           panGesture={pan as unknown as NonNullable<ReorderableListProps<T>['panGesture']>}
-          onDragStart={() => { 'worklet'; dragging.value = true; }}
-          onDragEnd={() => { 'worklet'; dragging.value = false; }}
+          onDragStart={() => { 'worklet'; dragging.value = true; scheduleOnRN(setHolding, true); }}
+          onDragEnd={() => { 'worklet'; dragging.value = false; scheduleOnRN(setHolding, false); }}
           onScroll={scrollHandler}
           onContentSizeChange={(_w, h) => onContentH(h)}
           autoscrollThreshold={0.15}
@@ -125,7 +128,7 @@ export function VirtualList<T>({
           // Сколько рисовать про запас: экран сверху и два снизу
           initialNumToRender={12}
           maxToRenderPerBatch={10}
-          windowSize={5}
+          windowSize={holding ? 999 : 5}
           // Строки над экраном поменялись (перенесли песню сверху вниз) — видимые остаются на месте
           maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
         />

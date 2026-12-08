@@ -53,7 +53,6 @@ export const ReorderableListCell = memo(
       cellAnimations,
       itemLayoutAnimation,
       horizontal,
-      floatShown,
     } = useContext(ReorderableListContext);
 
     const dragHandler = useCallback(
@@ -146,7 +145,7 @@ export const ReorderableListCell = memo(
           transform.push(...customTransform);
         }
 
-        const st = applyAnimatedStyles(
+        return applyAnimatedStyles(
           {
             transform,
             zIndex: 999,
@@ -154,11 +153,6 @@ export const ReorderableListCell = memo(
           cellAnimations,
           ['transform'],
         );
-        // Правка 3: поверх списка летит копия строки — саму строку прячем
-        if (floatShown.value) {
-          st.opacity = 0;
-        }
-        return st;
       }
 
       return {
