@@ -326,8 +326,6 @@ export function SongScreen() {
     const all = parseLyrics(song?.lyrics || '');
     return withChords ? all : withoutChords(all);
   }, [song?.lyrics, withChords]);
-  // С аккордами слова — тем же ровным шрифтом, что и аккорды, иначе аккорды съезжают с мест
-  const mono = withChords && lines.some((l) => l.kind === 'chord');
   const firstLyric = lines.findIndex((l) => l.kind === 'lyric');
 
   if (!song) return <View style={styles.root} />;
@@ -402,20 +400,45 @@ export function SongScreen() {
                 if (l.kind === 'section') {
                   return <Text key={l.key} style={[styles.section, { fontSize: fz(11), marginTop: fz(32), marginBottom: fz(14) }]}>{l.text}</Text>;
                 }
+                const chordStyle = [styles.chord, { fontSize: fz(15), lineHeight: fz(21), fontWeight: chordW }];
+                const lyricStyle = [styles.lyric, { fontSize: fz(22), lineHeight: fz(27.5), fontWeight: lyricW }];
+                const tools = i === firstLyric ? (
+                  <>
+                    <Text style={styles.inlinePencil} onPress={toggleMetaEdit}>{'  ✎'}</Text>
+                    <Text style={styles.inlineGear} onPress={() => setViewMenu(true)}>{'   ⚙\uFE0E'}</Text>
+                  </>
+                ) : null;
                 if (l.kind === 'chord') {
-                  return <Text key={l.key} style={[styles.chord, mono ? { fontSize: fz(15), lineHeight: fz(20), marginBottom: 0 } : { fontSize: fz(15), lineHeight: fz(21) }, { fontWeight: chordW }]}>{l.text}</Text>;
+                  // строка аккордов над словами — рисуется вместе со словами (ниже)
+                  if (withChords && lines[i + 1]?.kind === 'lyric') return null;
+                  return <Text key={l.key} style={chordStyle}>{l.text}</Text>;
                 }
-                const after = mono && lines[i + 1]?.kind === 'chord';
+                const prev = lines[i - 1];
+                if (withChords && prev?.kind === 'chord') {
+                  // С аккордами: тот же шрифт, что без аккордов; каждый аккорд стоит над своим
+                  // кусочком строки (кусочки переносятся вместе со своими аккордами)
+                  const segs = chordSegments(prev.text, l.raw ?? l.text);
+                  return (
+                    <View key={l.key} style={[styles.pair, { marginBottom: fz(18) }]}>
+                      {segs.map((sg, k) => (
+                        <View key={k} style={styles.seg}>
+                          <Text style={[chordStyle, sg.chord ? { paddingRight: fz(6) } : null]}>{sg.chord || ' '}</Text>
+                          <Text style={lyricStyle}>{sg.text}</Text>
+                        </View>
+                      ))}
+                      {tools ? (
+                        <View style={styles.seg}>
+                          <Text style={chordStyle}>{' '}</Text>
+                          <Text style={lyricStyle}>{tools}</Text>
+                        </View>
+                      ) : null}
+                    </View>
+                  );
+                }
                 return (
-                  <Text
-                    key={l.key}
-                    style={mono
-                      ? [styles.lyricMono, { fontSize: fz(15), lineHeight: fz(20), marginBottom: fz(after ? 10 : 4), fontWeight: lyricW }]
-                      : [styles.lyric, { fontSize: fz(22), lineHeight: fz(27.5), marginBottom: fz(18), fontWeight: lyricW }]}
-                  >
-                    {mono ? l.raw ?? l.text : l.text}
-                    {i === firstLyric ? <Text style={styles.inlinePencil} onPress={toggleMetaEdit}>{'  ✎'}</Text> : null}
-                    {i === firstLyric ? <Text style={styles.inlineGear} onPress={() => setViewMenu(true)}>{'   ⚙\uFE0E'}</Text> : null}
+                  <Text key={l.key} style={[lyricStyle, { marginBottom: fz(18) }]}>
+                    {l.text}
+                    {tools}
                   </Text>
                 );
               })}
@@ -480,6 +503,20 @@ export function SongScreen() {
   );
 }
 
+/** Строка аккордов + строка слов под ней → кусочки «аккорд над своим куском слов».
+ *  Места аккордов — по колонкам строки аккордов (как на сайте). */
+function chordSegments(chordLine: string, lyricRaw: string): { chord: string; text: string }[] {
+  const lead = lyricRaw.length - lyricRaw.trimStart().length;
+  const text = lyricRaw.trimStart();
+  const toks = [...chordLine.matchAll(/\S+/g)].map((m) => ({ col: Math.min(text.length, Math.max(0, (m.index ?? 0) - lead)), name: m[0] }));
+  const out: { chord: string; text: string }[] = [];
+  if (!toks.length || toks[0].col > 0) out.push({ chord: '', text: text.slice(0, toks.length ? toks[0].col : text.length) });
+  toks.forEach((t, k) => out.push({ chord: t.name, text: text.slice(t.col, k + 1 < toks.length ? toks[k + 1].col : text.length) }));
+  // пробелы на краях кусочков — неразрывные, иначе iOS их съедает и слова слипаются
+  const nb = (x: string) => x.replace(/^ +| +$/g, (m) => '\u00a0'.repeat(m.length));
+  return out.filter((x) => x.chord || x.text).map((x) => ({ chord: x.chord, text: nb(x.text) }));
+}
+
 /** Для «Редактировать» из меню песни: открыть песню сразу в режиме правки. */
 export const pendingEdit = { songId: '' as string };
 
@@ -519,8 +556,9 @@ const styles = themed(() => StyleSheet.create({
   chord: { color: C.chord, fontFamily: Platform.select({ ios: 'Menlo', default: 'monospace' }), marginBottom: 2 },
   lyric: { color: C.text, letterSpacing: -0.2 },
   inlinePencil: { color: C.text3, fontSize: 20, fontWeight: '400' },
-  inlineGear: { color: C.text3, fontSize: 20, fontWeight: '400' },
-  lyricMono: { color: C.text, fontFamily: Platform.select({ ios: 'Menlo', default: 'monospace' }) },
+  inlineGear: { color: C.text3, fontSize: 25, fontWeight: '400' },
+  pair: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end' },
+  seg: { maxWidth: '100%' },
   viewRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 16, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.sep },
   viewTxt: { color: C.text, fontSize: 17 },
   noLyrics: { color: C.text3, fontSize: 17, marginTop: 20 },
