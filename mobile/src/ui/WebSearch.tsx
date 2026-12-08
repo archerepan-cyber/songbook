@@ -3,7 +3,7 @@
 // Очередь (после «Загрузить список песен»): openWebQueue(ids) — по очереди
 // ищет каждую песню и заполняет её аккордами и текстом.
 
-import { type ComponentType, type Ref, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { type ComponentType, type Ref, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import WebViewBase, { type WebViewMessageEvent, type WebViewNavigation } from 'react-native-webview';
 import type { IOSWebViewProps } from 'react-native-webview/lib/WebViewTypes';
@@ -73,50 +73,65 @@ type Slot = { key: number; qi: number; uri: string; home: string }; // home — 
 const CHORD_SITES = 'amdm\\.ru|rusakk\\.ru|ackordofmine|mychords\\.net|ultimate-guitar\\.com|akkordbard|5lad\\.ru|pesnipodgitaru|guitarprofy|akkords\\.pro|gitaraclub|e-chords\\.com|chords-songs|holychords|akkordam\\.ru|muzland';
 const grabJs = (tag: string) => PAGE_GRAB_JS.replace('var out = {', `var out = { tag: '${tag}',`);
 
-/** Выполняется на каждой странице окна (injectedJavaScript): на выдаче Google — один раз на запрос
- *  сразу открыть первый сайт с аккордами; на странице песни — проверить, есть ли что забрать. */
-const pageJs = (slotKey: number) => String.raw`(function(){ try {
+/** Начало каждой страницы окна (injectedJavaScriptBeforeContentLoaded). На выдаче Google —
+ *  один раз на запрос сразу открыть первый сайт с аккордами: ссылки ищутся, пока страница
+ *  ещё грузится, — так быстрее. Выдача, на которую вернулись, сообщает «дорисовалась». */
+const earlyJs = (slotKey: number) => String.raw`(function(){ try {
   var isG = /(^|\.)google\.[a-z.]+$/i.test(location.hostname) && location.pathname === '/search';
-  if (isG) {
-    var q = ''; try { q = new URLSearchParams(location.search).get('q') || ''; } catch (e) {}
-    var key = 'sbauto:' + q;
-    var done = false; try { done = !!sessionStorage.getItem(key); } catch (e) {}
-    if (done) { window.ReactNativeWebView.postMessage(JSON.stringify({ tag: 'nopick:${slotKey}' })); return; }
-    var SITES = /${CHORD_SITES}/i;
-    var bad = /(google\.|gstatic|youtube\.|youtu\.be|webcache|translate\.goog|yandex\.|vk\.com)/i;
-    var tries = 0;
-    var pickIt = function(){
-      // Google прячет адрес сайта за своей ссылкой (/goto?url=…, /url?q=…) — сайт узнаём по
-      // подписи под заголовком («https://amdm.ru › akkordi…»), а переходим по ссылке Google
-      var links = [].slice.call(document.querySelectorAll('a[href]')).map(function(a){
-        var h = a.href, site = '';
-        try {
-          var u = new URL(h);
-          if (/google\./.test(u.hostname)) {
-            var real = u.searchParams.get('q') || u.searchParams.get('url') || '';
-            if (/^https?:/.test(real)) { h = real; site = real; }
-          } else site = h;
-        } catch (e) {}
-        var head = !!(a.querySelector('h3') || a.querySelector('[role="heading"]'));
-        if (!site) {
-          var c = a.querySelector('cite');
-          var m = String((c && (c.innerText || c.textContent)) || a.innerText || a.textContent || '').match(/https?:\/\/[^\s›\/]+/);
-          if (m) site = m[0];
-        }
-        return { h: h, site: site, head: head };
-      }).filter(function(x){ return x.site && /^https?:/.test(x.h) && !bad.test(x.site); });
-      var pick = '';
-      for (var i = 0; i < links.length && !pick; i++) if (links[i].head && SITES.test(links[i].site)) pick = links[i].h;
-      for (var k = 0; k < links.length && !pick; k++) if (SITES.test(links[k].site)) pick = links[k].h;
-      if (!pick) for (var j = 0; j < links.length && !pick; j++) if (links[j].head) pick = links[j].h;
-      if (pick) { try { sessionStorage.setItem(key, '1'); } catch (e) {} location.href = pick; return; }
-      if (++tries < 60) { setTimeout(pickIt, 100); return; } // выдача дорисовывается не сразу
-      window.ReactNativeWebView.postMessage(JSON.stringify({ tag: 'nopick:${slotKey}' }));
-    };
-    pickIt();
+  if (!isG) return;
+  var post = function(tag){ var n = 0; (function p(){ if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage(JSON.stringify({ tag: tag + ':${slotKey}' })); else if (n++ < 50) setTimeout(p, 50); })(); };
+  var q = ''; try { q = new URLSearchParams(location.search).get('q') || ''; } catch (e) {}
+  var key = 'sbauto:' + q;
+  var done = false; try { done = !!sessionStorage.getItem(key); } catch (e) {}
+  if (done) {
+    // вернулись на выдачу — сказать, когда она нарисована
+    var ready = function(){ setTimeout(function(){ post('gready'); post('nopick'); }, 120); };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ready); else ready();
     return;
   }
+  var SITES = /${CHORD_SITES}/i;
+  var bad = /(google\.|gstatic|youtube\.|youtu\.be|webcache|translate\.goog|yandex\.|vk\.com)/i;
+  var tries = 0;
+  var pickIt = function(){
+    var loading = document.readyState === 'loading';
+    // Google прячет адрес сайта за своей ссылкой (/goto?url=…, /url?q=…) — сайт узнаём по
+    // подписи под заголовком («https://amdm.ru › akkordi…»), а переходим по ссылке Google
+    var links = [].slice.call(document.querySelectorAll('a[href]')).map(function(a){
+      var h = a.href, site = '';
+      try {
+        var u = new URL(h);
+        if (/google\./.test(u.hostname)) {
+          var real = u.searchParams.get('q') || u.searchParams.get('url') || '';
+          if (/^https?:/.test(real)) { h = real; site = real; }
+        } else site = h;
+      } catch (e) {}
+      var head = !!(a.querySelector('h3') || a.querySelector('[role="heading"]'));
+      if (!site) {
+        var c = a.querySelector('cite');
+        var m = String((c && (c.innerText || c.textContent)) || a.innerText || a.textContent || '').match(/https?:\/\/[^\s›\/]+/);
+        if (m) site = m[0];
+      }
+      return { h: h, site: site, head: head };
+    }).filter(function(x){ return x.site && /^https?:/.test(x.h) && !bad.test(x.site); });
+    var pick = '';
+    for (var i = 0; i < links.length && !pick; i++) if (links[i].head && SITES.test(links[i].site)) pick = links[i].h;
+    if (!loading) {
+      // страница целиком — можно и не «главный» результат, и просто первый
+      for (var k = 0; k < links.length && !pick; k++) if (SITES.test(links[k].site)) pick = links[k].h;
+      if (!pick) for (var j = 0; j < links.length && !pick; j++) if (links[j].head) pick = links[j].h;
+    }
+    if (pick) { try { sessionStorage.setItem(key, '1'); } catch (e) {} location.href = pick; return; }
+    if (++tries < 80) { setTimeout(pickIt, 100); return; }
+    post('nopick');
+  };
+  pickIt();
+} catch (e) {} })(); true;`;
+
+/** Конец каждой страницы окна (injectedJavaScript): страница сайта показана (убрать заставку)
+ *  и проверка, есть ли на ней что забрать (кнопка загорается). */
+const lateJs = (slotKey: number) => String.raw`(function(){ try {
   if (/(^|\.)(google|yandex|ya|bing|duckduckgo)\.[a-z.]+$/i.test(location.hostname)) return;
+  window.ReactNativeWebView.postMessage(JSON.stringify({ tag: 'shown:${slotKey}' }));
   var probe = function(){ try { ${grabJs(`probe:${slotKey}`)} } catch (e) {} };
   setTimeout(probe, 400);
   setTimeout(probe, 2000);
@@ -171,6 +186,7 @@ export function WebSearchHost() {
   const left = useRef(false);
   useEffect(() => { if (r) left.current = false; }, [r]);
   const returning = useRef(false);
+  const startOffset = useMemo(() => ({ x: W, y: 0 }), [W]);
   const [returningUi, setReturningUi] = useState(false);
   const finishReturn = () => {
     if (!returning.current) return;
@@ -325,7 +341,12 @@ export function WebSearchHost() {
   const onMessage = async (e: WebViewMessageEvent) => {
     let g: PageGrab & { tag?: string };
     try { g = JSON.parse(e.nativeEvent.data); } catch { setBusy(false); return; }
-    if (g.tag && g.tag.startsWith('nopick:')) { setHuntKey(Number(g.tag.slice(7)), false); return; }
+    if (g.tag && /^(nopick|shown):/.test(g.tag)) { setHuntKey(Number(g.tag.split(':')[1]), false); return; }
+    if (g.tag && g.tag.startsWith('gready:')) {
+      // выдача Google, на которую вернулись свайпом, нарисована — браузер на место
+      if (Number(g.tag.slice(7)) === slots[act].key) finishReturn();
+      return;
+    }
     if (g.tag && g.tag.startsWith('probe:')) {
       const key = Number(g.tag.slice(6));
       const ok = !!parsePage(g);
@@ -390,8 +411,8 @@ export function WebSearchHost() {
       bounces={false}
       directionalLockEnabled
       showsHorizontalScrollIndicator={false}
-      contentOffset={{ x: W, y: 0 }}
-      onLayout={() => { if (!swiping.current) pager.current?.scrollTo({ x: W, animated: false }); }}
+      contentOffset={startOffset}
+      onLayout={() => { if (!swiping.current && !returning.current) pager.current?.scrollTo({ x: W, animated: false }); }}
       onScrollBeginDrag={() => { swiping.current = true; }}
       onScrollEndDrag={(e) => { const pos = e.nativeEvent.contentOffset.x; if (Math.abs(pos - Math.round(pos / W) * W) < 0.5) pagerEnd(pos); }}
       onMomentumScrollEnd={(e) => pagerEnd(e.nativeEvent.contentOffset.x)}
@@ -440,7 +461,8 @@ export function WebSearchHost() {
                 ref={webs[k]}
                 source={{ uri: s.uri }}
                 onMessage={onMessage}
-                injectedJavaScript={pageJs(s.key)}
+                injectedJavaScriptBeforeContentLoaded={earlyJs(s.key)}
+                injectedJavaScript={lateJs(s.key)}
                 onNavigationStateChange={(st: WebViewNavigation) => {
                   const n = { url: st.url, back: st.canGoBack, fwd: st.canGoForward, loading: st.loading };
                   if (navs.current[k].url !== st.url) setOkKeys((m) => (m[s.key] ? { ...m, [s.key]: false } : m));
@@ -453,11 +475,7 @@ export function WebSearchHost() {
                   navs.current[k] = n;
                   if (k === act) setNav(n);
                   // выдача Google дорисовалась (а не только начала грузиться) — заставку убрать
-                  if (k === act && !st.loading && isSearchPage(st.url)) { setBacking(false); finishReturn(); }
-                  // сайт начал открываться: заставку убрать чуть погодя (iOS ещё показывает прошлую
-                  // страницу, пока новая не начнёт рисоваться), а когда догрузился — сразу
-                  const siteNow = onSite(st.url) && !/\.google\./.test(st.url.split('/')[2] || '');
-                  if (siteNow && st.loading) setTimeout(() => setHuntKey(s.key, false), 700);
+                  if (k === act && !st.loading && isSearchPage(st.url)) setBacking(false);
                 }}
               />
             </View>
