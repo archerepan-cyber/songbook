@@ -570,6 +570,16 @@ const ReorderableListCore = <T,>(
         ? Math.max(0, currentIndex.value - 1)
         : Math.min(max - 1, currentIndex.value + 1);
 
+    // Правка: строка ещё не нарисована (список «Меньше» рисует только видимые) —
+    // её место неизвестно, ждём. Иначе в расчёты попадало «ничего» (NaN) и iPhone закрывал приложение.
+    if (
+      !Number.isFinite(currentCenter) ||
+      !Number.isFinite(itemOffset.value[possibleIndex]) ||
+      !Number.isFinite(itemSize.value[possibleIndex])
+    ) {
+      return currentIndex.value;
+    }
+
     if (currentIndex.value !== possibleIndex) {
       let possibleOffset = itemOffset.value[possibleIndex];
       if (possibleIndex > currentIndex.value) {
@@ -685,7 +695,11 @@ const ReorderableListCore = <T,>(
 
         runDefaultDragAnimations('end');
 
-        if (dragXY.value !== newPositionXY) {
+        if (!Number.isFinite(newPositionXY)) {
+          // Правка: место не вычислилось — просто переставляем, без анимации
+          dragXY.value = 0;
+          runOnJS(reorder)(draggedIndex.value, currentIndex.value);
+        } else if (dragXY.value !== newPositionXY) {
           // Animate dragged item to its new slot on release.
           dragXY.value = withTiming(
             newPositionXY,
@@ -904,6 +918,15 @@ const ReorderableListCore = <T,>(
     }
     const dir = scrollDirection();
     if (dir === 0) {
+      return;
+    }
+    // Не обгоняем дорисовку: впереди по ходу ещё нет строк — ждём, пока появятся
+    const ahead = currentIndex.value + dir * 3;
+    if (
+      ahead >= 0 &&
+      ahead < itemCount.value &&
+      !Number.isFinite(itemSize.value[ahead])
+    ) {
       return;
     }
     const dt = Math.min(frame.timeSincePreviousFrame ?? 16, 34);

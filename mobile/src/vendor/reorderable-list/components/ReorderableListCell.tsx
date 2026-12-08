@@ -98,7 +98,8 @@ export const ReorderableListCell = memo(
         if (
           index === draggedIndex.value &&
           currentIndex.value >= 0 &&
-          draggedIndex.value >= 0
+          draggedIndex.value >= 0 &&
+          Number.isFinite(dragXY.value)
         ) {
           itemTranslateXY.value = dragXY.value;
         }
@@ -118,7 +119,7 @@ export const ReorderableListCell = memo(
           const endMove = Math.max(draggedIndex.value, currentIndex.value);
 
           let newValue = 0;
-          if (index >= startMove && index <= endMove) {
+          if (index >= startMove && index <= endMove && Number.isFinite(draggedSize.value)) {
             newValue = moveUp ? -draggedSize.value : draggedSize.value;
           }
 
