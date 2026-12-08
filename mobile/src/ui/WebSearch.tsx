@@ -74,20 +74,40 @@ type Slot = { key: number; qi: number; uri: string };
 
 /** Сайты с аккордами — из результатов Google сразу открывается первый такой (и в очереди, и в обычном поиске). */
 const CHORD_SITES = 'amdm\\.ru|mychords\\.net|ultimate-guitar\\.com|akkordbard|5lad\\.ru|pesnipodgitaru|guitarprofy|akkords\\.pro|gitaraclub|e-chords\\.com|chords-songs|holychords|akkordam\\.ru|muzland';
-const AUTO_OPEN_JS = `(function(){ try {
-  var SITES = new RegExp('${CHORD_SITES}', 'i');
-  var bad = /(google\\.|gstatic|youtube\\.|youtu\\.be|webcache|translate\\.goog|yandex\\.|vk\\.com)/i;
-  var links = [].slice.call(document.querySelectorAll('a[href]')).map(function(a){
-    var h = a.href;
-    try { var u = new URL(h); if (/google\\./.test(u.hostname) && u.pathname === '/url') h = u.searchParams.get('q') || u.searchParams.get('url') || ''; } catch (e) {}
-    return { h: h, head: !!(a.querySelector('h3') || a.querySelector('[role="heading"]')) };
-  }).filter(function(x){ return /^https?:/.test(x.h) && !bad.test(x.h); });
-  var pick = '';
-  for (var i = 0; i < links.length && !pick; i++) if (SITES.test(links[i].h)) pick = links[i].h;
-  if (!pick) for (var j = 0; j < links.length && !pick; j++) if (links[j].head) pick = links[j].h;
-  if (pick) location.href = pick;
-} catch (e) {} })(); true;`;
 const grabJs = (tag: string) => PAGE_GRAB_JS.replace('var out = {', `var out = { tag: '${tag}',`);
+
+/** Выполняется на каждой странице окна (injectedJavaScript): на выдаче Google — один раз на запрос
+ *  сразу открыть первый сайт с аккордами; на странице песни — проверить, есть ли что забрать. */
+const pageJs = (probeTag: string) => String.raw`(function(){ try {
+  var isG = /(^|\.)google\.[a-z.]+$/i.test(location.hostname) && location.pathname === '/search';
+  if (isG) {
+    var q = ''; try { q = new URLSearchParams(location.search).get('q') || ''; } catch (e) {}
+    var key = 'sbauto:' + q;
+    var done = false; try { done = !!sessionStorage.getItem(key); } catch (e) {}
+    if (done) return;
+    var SITES = /${CHORD_SITES}/i;
+    var bad = /(google\.|gstatic|youtube\.|youtu\.be|webcache|translate\.goog|yandex\.|vk\.com)/i;
+    var tries = 0;
+    var pickIt = function(){
+      var links = [].slice.call(document.querySelectorAll('a[href]')).map(function(a){
+        var h = a.href;
+        try { var u = new URL(h); if (/google\./.test(u.hostname) && u.pathname === '/url') h = u.searchParams.get('q') || u.searchParams.get('url') || ''; } catch (e) {}
+        return { h: h, head: !!(a.querySelector('h3') || a.querySelector('[role="heading"]')) };
+      }).filter(function(x){ return /^https?:/.test(x.h) && !bad.test(x.h); });
+      var pick = '';
+      for (var i = 0; i < links.length && !pick; i++) if (SITES.test(links[i].h)) pick = links[i].h;
+      if (!pick) for (var j = 0; j < links.length && !pick; j++) if (links[j].head) pick = links[j].h;
+      if (pick) { try { sessionStorage.setItem(key, '1'); } catch (e) {} location.href = pick; return; }
+      if (++tries < 6) setTimeout(pickIt, 400);
+    };
+    pickIt();
+    return;
+  }
+  if (/(^|\.)(google|yandex|ya|bing|duckduckgo)\.[a-z.]+$/i.test(location.hostname)) return;
+  var probe = function(){ try { ${grabJs(probeTag)} } catch (e) {} };
+  setTimeout(probe, 400);
+  setTimeout(probe, 2000);
+} catch (e) {} })(); true;`;
 
 export function WebSearchHost() {
   const r = useReq();
@@ -121,7 +141,6 @@ export function WebSearchHost() {
   const [act, setAct] = useState(0);
   const navs = useRef<Nav[]>([NO_NAV, NO_NAV]);
   const [nav, setNav] = useState<Nav>(NO_NAV);
-  const autoDone = useRef(new Set<number>());           // окна, где первый результат уже открыт
   const [okKeys, setOkKeys] = useState<Record<number, boolean>>({}); // на странице есть песня
 
   // ── Свайп от левого края вправо — обратно в приложение ──
@@ -157,7 +176,6 @@ export function WebSearchHost() {
     Keyboard.dismiss();
     filled.current = 0;
     skipped.current = [];
-    autoDone.current = new Set();
     setOkKeys({});
     setMsg('');
     setBusy(false);
@@ -183,16 +201,15 @@ export function WebSearchHost() {
     cur?.onClose?.();
   };
 
-  /** ‹ — назад по сайтам; дальше некуда — обратно в приложение. */
+  /** ‹ — назад по сайтам; с выдачи Google (или если дальше некуда) — обратно в приложение. */
   const back = () => {
-    if (nav.back) webs[act].current?.goBack();
+    if (nav.back && !isSearchPage(nav.url)) webs[act].current?.goBack();
     else close();
   };
 
   const go = (text = input) => {
     if (!text.trim()) return;
     const u = toUrl(text);
-    autoDone.current.delete(slots[act].key); // новый запрос — снова сразу первый сайт с аккордами
     setSlots((ss) => ss.map((s, i) => (i === act ? { ...s, uri: u + (u === s.uri ? '#' : '') } : s)));
   };
 
@@ -238,23 +255,6 @@ export function WebSearchHost() {
     setBusy(true);
     webs[act].current?.injectJavaScript(grabJs('take'));
     setTimeout(() => setBusy(false), 9000); // страница не ответила — кнопка снова работает
-  };
-
-  /** Страница загрузилась: в очереди с результатов Google — сразу первый сайт с аккордами;
-   *  на странице песни — проверить, есть ли что забрать (кнопка загорается). */
-  const onLoadEnd = (k: number, slotKey: number, url: string) => {
-    const w = webs[k].current;
-    if (!w || !url || url === 'about:blank') return;
-    if (isSearchPage(url)) {
-      if (!autoDone.current.has(slotKey)) {
-        autoDone.current.add(slotKey);
-        w.injectJavaScript(AUTO_OPEN_JS);
-      }
-      return;
-    }
-    const probe = () => webs[k].current?.injectJavaScript(grabJs(`probe:${slotKey}`));
-    setTimeout(probe, 300);
-    setTimeout(probe, 2000); // сайты, которые дорисовывают песню позже
   };
 
   const onMessage = async (e: WebViewMessageEvent) => {
@@ -307,7 +307,7 @@ export function WebSearchHost() {
     onTake?.(t);
   };
 
-  const edgePan = Gesture.Pan()
+  const makePan = () => Gesture.Pan()
     .activeOffsetX(12)
     .failOffsetY([-20, 20])
     .onUpdate((e) => { tx.value = Math.max(0, e.translationX); })
@@ -330,6 +330,7 @@ export function WebSearchHost() {
     // Слой поверх всего приложения (над вкладками), выезжает снизу.
     <Animated.View style={[styles.layer, layerStyle]}>
       <View style={[styles.root, { backgroundColor: theme.bg2, paddingTop: insets.top }]}>
+        <GestureDetector gesture={makePan()}>
         <View style={styles.top}>
           <View style={[styles.field, { backgroundColor: theme.bg3 }]}>
             <Ionicons name="search" size={16} color={C.text3} />
@@ -346,6 +347,7 @@ export function WebSearchHost() {
             />
           </View>
         </View>
+        </GestureDetector>
 
         {queueSong ? (
           <View style={styles.queue}>
@@ -363,7 +365,7 @@ export function WebSearchHost() {
                 ref={webs[k]}
                 source={{ uri: s.uri }}
                 onMessage={onMessage}
-                onLoadEnd={(ev) => onLoadEnd(k, s.key, ev.nativeEvent.url)}
+                injectedJavaScript={pageJs(`probe:${s.key}`)}
                 onNavigationStateChange={(st: WebViewNavigation) => {
                   const n = { url: st.url, back: st.canGoBack, fwd: st.canGoForward, loading: st.loading };
                   if (navs.current[k].url !== st.url) setOkKeys((m) => (m[s.key] ? { ...m, [s.key]: false } : m));
@@ -374,7 +376,7 @@ export function WebSearchHost() {
             </View>
           ) : null)) : null}
           {/* полоска у левого края: потянул вправо — браузер уезжает, обратно в приложение */}
-          <GestureDetector gesture={edgePan}>
+          <GestureDetector gesture={makePan()}>
             <View style={styles.edge} />
           </GestureDetector>
           {nav.loading ? <View style={styles.spin}><ActivityIndicator color={C.text3} /></View> : null}
@@ -393,6 +395,7 @@ export function WebSearchHost() {
           ) : null}
         </View>
 
+        <GestureDetector gesture={makePan()}>
         <View style={[styles.bottom, { paddingBottom: Math.max(insets.bottom, 10) }]}>
           {/* ‹ — назад по сайтам, а с первой страницы — обратно в приложение */}
           <Pressable hitSlop={8} onPress={back} style={styles.icon}>
@@ -412,6 +415,7 @@ export function WebSearchHost() {
             </Pressable>
           ) : <View style={{ flex: 1 }} />}
         </View>
+        </GestureDetector>
       </View>
     </Animated.View>
   );
@@ -432,7 +436,7 @@ const styles = themed(() => StyleSheet.create({
   queue: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingBottom: 8 },
   queueTxt: { flex: 1, color: C.text, fontSize: 15, fontWeight: '600' },
   skip: { color: C.accent, fontSize: 15, fontWeight: '600' },
-  edge: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 22, zIndex: 3 },
+  edge: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 28, zIndex: 3 },
   slotOn: { opacity: 1, zIndex: 1 },
   slotOff: { opacity: 0, zIndex: 0 },
   doneWrap: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 5, padding: 24, justifyContent: 'center', gap: 12 },
