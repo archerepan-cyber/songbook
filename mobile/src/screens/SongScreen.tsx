@@ -436,8 +436,8 @@ export function SongScreen() {
 
       {/* «Версия 2» — правка песни: та же шторка, что «Добавить песню» («версия 1»):
           те же поля, кнопки, анимация появления, свайп вниз, подъём над клавиатурой */}
-      <Sheet visible={metaEdit} onClose={closeMetaEdit} title="Редактировать песню">
-        <Field label="Название *"><Input value={mTitle} onChangeText={setMTitle} placeholder="Название песни" autoFocus /></Field>
+      <Sheet visible={metaEdit} onClose={closeMetaEdit} title="Редактировать песню" full>
+        <Field label="Название *"><Input value={mTitle} onChangeText={setMTitle} placeholder="Название песни" /></Field>
         <Field label="Исполнитель"><Input value={mArtist} onChangeText={setMArtist} placeholder="Исполнитель" /></Field>
         <Field label="Тональность / Аккорды"><Input value={mKey} onChangeText={setMKey} placeholder="Am, G, F#m... или Am-G-Em-C" autoCapitalize="none" autoCorrect={false} /></Field>
         <Field label="Текст"><Input value={mLyrics} onChangeText={setMLyrics} placeholder={'[Куплет]\nAm    G\nТекст строки...'} multiline /></Field>

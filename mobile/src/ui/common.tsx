@@ -147,8 +147,9 @@ const SheetScrollCtx = createContext<SheetCtx | null>(null);
 // ── Нижняя шторка (модальное окно) ──
 // Кнопки «Отмена / Сохранить» вынимаются из прокрутки и всегда стоят внизу шторки,
 // чтобы клавиатура их не закрывала; поля над ними прокручиваются.
-export function Sheet({ visible, onClose, title, children, scroll = true }: {
-  visible: boolean; onClose: () => void; title?: string; children: ReactNode; scroll?: boolean;
+/** full — шторка сразу во весь экран (без клавиатуры), большое поле текста занимает всё место. */
+export function Sheet({ visible, onClose, title, children, scroll = true, full = false }: {
+  visible: boolean; onClose: () => void; title?: string; children: ReactNode; scroll?: boolean; full?: boolean;
 }) {
   const insets = useSafeAreaInsets();
   const t = useTheme();
@@ -176,7 +177,8 @@ export function Sheet({ visible, onClose, title, children, scroll = true }: {
   const { height: winH } = useWindowDimensions();
   const [pinTop, setPinTop] = useState<number | null>(null);
   useEffect(() => { if (!visible) setPinTop(null); }, [visible]);
-  const pinned = scroll && !kb && pinTop != null;
+  const top = pinTop ?? (full ? insets.top + 10 : null);
+  const pinned = scroll && !kb && top != null;
 
   // ── Поле, в котором печатают, всегда целиком видно ──
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
@@ -240,7 +242,7 @@ export function Sheet({ visible, onClose, title, children, scroll = true }: {
   };
   const ctx: SheetCtx = { boxH, contentH, pinned, reveal, fit, setActive: (fn) => { active.current = fn; } };
   useEffect(() => {
-    if (!kb && pinTop != null) scrollRef.current?.scrollTo({ y: 0, animated: true });
+    if (!kb && top != null) scrollRef.current?.scrollTo({ y: 0, animated: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kb]);
 
@@ -303,7 +305,7 @@ export function Sheet({ visible, onClose, title, children, scroll = true }: {
               style={[styles.sheet, {
                 backgroundColor: t.hasImage ? 'rgba(20,20,20,0.97)' : t.bg2,
                 paddingBottom: kb ? 10 : insets.bottom + 12,
-              }, pinned ? { height: winH - (pinTop as number), maxHeight: '100%' } : null, sheetStyle]}
+              }, pinned ? { height: winH - (top as number), maxHeight: '100%' } : null, sheetStyle]}
             >
               <GestureDetector gesture={headPan}>
                 <View>
