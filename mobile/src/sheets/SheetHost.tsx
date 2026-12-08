@@ -17,7 +17,7 @@ import type { ImgCrop } from '../types';
 import { Buttons, CoverImage, Field, Input, PlaylistCover, Sheet } from '../ui/common';
 import { C, useTheme, themed } from '../ui/theme';
 import { toast } from '../ui/Toast';
-import { closeSheet, switchSheet, useSheet, type SongDraft } from './sheets';
+import { closeSheet, openSheet, switchSheet, useSheet, type SongDraft } from './sheets';
 import { openWebQueue } from '../ui/WebSearch';
 import { pendingEdit } from '../screens/SongScreen';
 import { confirmDeleteSong } from '../ui/actions';
@@ -302,6 +302,13 @@ function SongActionsSheet({ visible, songId }: { visible: boolean; songId: strin
 // ── Загрузить список песен ──
 // Песни создаются сразу, с названиями и без текста. «Заполнить по очереди» —
 // встроенный поиск идёт по ним одна за другой («Забрать и дальше»).
+// Вид — как карточка быстрого поиска: «＋ Создать плейлист», «ДОБАВИТЬ В ПЛЕЙЛИСТ»
+// (нажал плейлист — песни сразу добавлены туда), «Добавить без плейлиста», «Отмена».
+
+/** Список, набранный до «＋ Создать плейлист»: шторка закрывается ради нового плейлиста
+ *  и открывается снова — с тем же списком, и песни сразу идут в новый плейлист. */
+let batchPending: { text: string; plId?: string } | null = null;
+
 function BatchSheet({ visible }: { visible: boolean }) {
   const app = useAppState();
   const t = useTheme();
@@ -310,20 +317,41 @@ function BatchSheet({ visible }: { visible: boolean }) {
   const [made, setMade] = useState(0);
   const added = useRef<string[]>([]);
 
-  useEffect(() => {
-    if (visible) { setText(''); setPlId(''); setMade(0); added.current = []; }
-  }, [visible]);
-
   const parse = (line: string) => {
     const m = line.match(/^(.+?)\s+[-–—]\s+(.+)$/);
     return m ? { artist: m[1].trim(), title: m[2].trim() } : { artist: '', title: line };
   };
+  const linesOf = (src: string) => src.split('\n').map((l) => l.trim()).filter(Boolean);
 
-  const start = () => {
-    const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
+  const create = (src: string, pid: string) => {
+    const lines = linesOf(src);
     if (!lines.length) { toast('Впишите хотя бы одну песню'); return; }
-    added.current = lines.map((l) => addSong({ ...parse(l), lyrics: '' }, plId).id);
+    Keyboard.dismiss();
+    added.current = lines.map((l) => addSong({ ...parse(l), lyrics: '' }, pid).id);
+    setPlId(pid);
     setMade(added.current.length);
+  };
+
+  useEffect(() => {
+    if (!visible) return;
+    const p = batchPending;
+    batchPending = null;
+    setText(p?.text ?? ''); setPlId(''); setMade(0); added.current = [];
+    if (p?.plId) create(p.text, p.plId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible]);
+
+  const newPlaylist = () => {
+    if (!linesOf(text).length) { toast('Впишите хотя бы одну песню'); return; }
+    const saved = text;
+    batchPending = { text: saved };
+    switchSheet({
+      kind: 'playlistForm',
+      onCreated: (pl) => {
+        batchPending = { text: saved, plId: pl.id };
+        setTimeout(() => openSheet({ kind: 'batch' }), 400);
+      },
+    });
   };
 
   /** «Отмена» — убирает созданные песни. */
@@ -357,23 +385,32 @@ function BatchSheet({ visible }: { visible: boolean }) {
       <Field label="Список">
         <Input value={text} onChangeText={setText} multiline placeholder={'Исполнитель - Название\nИсполнитель 2 - Название 2'} editable={!made} autoCorrect={false} />
       </Field>
-      <Field label="Добавить в плейлист">
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 8 }}>
-          <Chip active={!plId} label="Без плейлиста" onPress={() => !made && setPlId('')} bg={t.bg3} />
-          {app.playlists.map((p) => <Chip key={p.id} active={plId === p.id} label={p.name} onPress={() => !made && setPlId(p.id)} bg={t.bg3} />)}
-        </ScrollView>
-      </Field>
       {made ? (
         <View>
-          <Text style={styles.result}>✅ Создано песен: {made}. Текста и аккордов пока нет.</Text>
+          <Text style={styles.result}>✅ Создано песен: {made}{getPlaylist(plId) ? ` в «${getPlaylist(plId)!.name}»` : ''}. Текста и аккордов пока нет.</Text>
           <Pressable style={({ pressed }) => [styles.fillBtn, pressed && { opacity: 0.7 }]} onPress={fill}>
             <Text style={styles.fillTxt}>🌐 Заполнить по очереди</Text>
           </Pressable>
         </View>
-      ) : null}
-      {made
-        ? <Buttons onCancel={cancel} onSave={keep} saveLabel="Закрыть" />
-        : <Buttons onCancel={cancel} onSave={start} saveLabel="Добавить" />}
+      ) : (
+        <View style={styles.bActions}>
+          <Pressable onPress={newPlaylist}>
+            <Text style={styles.bCreatePl}>＋ Создать плейлист</Text>
+          </Pressable>
+          <Text style={styles.bAddLbl}>ДОБАВИТЬ В ПЛЕЙЛИСТ</Text>
+          {app.playlists.map((pl) => (
+            <Pressable key={pl.id} style={({ pressed }) => [styles.bPlBtn, { backgroundColor: pressed ? t.bg4 : t.bg3 }]} onPress={() => create(text, pl.id)}>
+              <PlaylistCover pl={pl} size={28} radius={6} />
+              <Text style={styles.bPlBtnTxt} numberOfLines={1}>{pl.name}</Text>
+            </Pressable>
+          ))}
+          <Pressable onPress={() => create(text, '')}><Text style={styles.bNoPl}>Добавить без плейлиста</Text></Pressable>
+          <Pressable style={[styles.bCancelBtn, { backgroundColor: t.bg3 }]} onPress={cancel}>
+            <Text style={styles.bCancelTxt}>Отмена</Text>
+          </Pressable>
+        </View>
+      )}
+      {made ? <Buttons onCancel={cancel} onSave={keep} saveLabel="Закрыть" /> : null}
     </Sheet>
   );
 }
@@ -409,4 +446,14 @@ const styles = themed(() => StyleSheet.create({
   fillBtn: { marginHorizontal: 20, marginBottom: 6, padding: 14, borderRadius: 12, backgroundColor: C.accent, alignItems: 'center' },
   fillTxt: { color: C.onAccent, fontSize: 16, fontWeight: '700' },
   result: { color: C.text2, fontSize: 13, paddingHorizontal: 20, paddingBottom: 8, lineHeight: 20 },
+
+  // как карточка быстрого поиска (SearchScreen)
+  bActions: { paddingHorizontal: 20, paddingTop: 4, gap: 8 },
+  bCreatePl: { color: C.accent, fontSize: 14, fontWeight: '600', paddingVertical: 6 },
+  bAddLbl: { color: C.text3, fontSize: 12, fontWeight: '600', letterSpacing: 0.6, marginTop: 4 },
+  bPlBtn: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 10 },
+  bPlBtnTxt: { color: C.text, fontSize: 14, fontWeight: '500', flex: 1 },
+  bNoPl: { color: C.text3, fontSize: 13, textDecorationLine: 'underline', paddingVertical: 8 },
+  bCancelBtn: { marginTop: 4, padding: 14, borderRadius: 12, alignItems: 'center' },
+  bCancelTxt: { color: C.text2, fontSize: 15, fontWeight: '600' },
 }));
