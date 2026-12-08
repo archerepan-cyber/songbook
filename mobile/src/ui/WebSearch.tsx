@@ -170,18 +170,26 @@ export function WebSearchHost() {
   const swiping = useRef(false);
   const left = useRef(false);
   useEffect(() => { if (r) left.current = false; }, [r]);
+  const returning = useRef(false);
+  const [returningUi, setReturningUi] = useState(false);
+  const finishReturn = () => {
+    if (!returning.current) return;
+    returning.current = false;
+    pager.current?.scrollTo({ x: W, animated: false });
+    setTimeout(() => setReturningUi(false), 50);
+  };
   const pagerEnd = (pos: number) => {
     if (!swiping.current) return;
     swiping.current = false;
     if (pos >= W / 2 || left.current) return;
     if (onSite(navs.current[act].url) && slots[act].home) {
-      // на сайте свайп — как ‹: под сайтом была «выдача Google» (не приложение), браузер
-      // сразу встаёт на место, пока грузится выдача — заставка вместо сайта
-      // сначала заставка закрывает сайт, потом браузер встаёт на место — сайт не мелькает
-      setBacking(true);
-      setTimeout(() => setBacking(false), 3000);
+      // На сайте свайп — как ‹: под сайтом заставка «К выдаче Google». Браузер остаётся
+      // сдвинутым (видна заставка), пока выдача Google не дорисуется, и только потом
+      // встаёт на место — сайт больше не показывается ни на миг.
+      returning.current = true;
+      setReturningUi(true);
       back();
-      requestAnimationFrame(() => requestAnimationFrame(() => pager.current?.scrollTo({ x: W, animated: false })));
+      setTimeout(finishReturn, 4000); // выдача не ответила — всё равно вернуть браузер
       return;
     }
     left.current = true;
@@ -392,7 +400,7 @@ export function WebSearchHost() {
       contentContainerStyle={{ flexGrow: 1 }}
     >
       {/* Слева под браузером: на сайте — «выдача Google» (свайп ведёт туда), в Google — приложение */}
-      {onSite(nav.url) && slots[act].home ? (
+      {(onSite(nav.url) && slots[act].home) || returningUi ? (
         <View style={[styles.under, { width: W, backgroundColor: theme.bg2, paddingTop: insets.top }]} pointerEvents="none">
           <Ionicons name="logo-google" size={30} color={C.text3} />
           <Text style={styles.underTxt}>К выдаче Google</Text>
@@ -445,7 +453,7 @@ export function WebSearchHost() {
                   navs.current[k] = n;
                   if (k === act) setNav(n);
                   // выдача Google дорисовалась (а не только начала грузиться) — заставку убрать
-                  if (k === act && !st.loading && isSearchPage(st.url)) setBacking(false);
+                  if (k === act && !st.loading && isSearchPage(st.url)) { setBacking(false); finishReturn(); }
                   // сайт начал открываться: заставку убрать чуть погодя (iOS ещё показывает прошлую
                   // страницу, пока новая не начнёт рисоваться), а когда догрузился — сразу
                   const siteNow = onSite(st.url) && !/\.google\./.test(st.url.split('/')[2] || '');
