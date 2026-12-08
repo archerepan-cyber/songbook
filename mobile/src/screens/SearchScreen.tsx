@@ -84,7 +84,7 @@ export function SearchScreen() {
           <SearchBar
             value={q}
             onChangeText={setQ}
-            placeholder="Строчка, название, исполнитель"
+            placeholder="Искать песни"
             onSubmit={() => run()}
             style={{ flex: 1 }}
           />
