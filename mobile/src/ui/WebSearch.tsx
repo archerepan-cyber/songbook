@@ -4,10 +4,7 @@
 // ищет каждую песню и заполняет её аккордами и текстом.
 
 import { type ComponentType, type Ref, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, Keyboard, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
-import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
-import { scheduleOnRN } from 'react-native-worklets';
+import { ActivityIndicator, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import WebViewBase, { type WebViewMessageEvent, type WebViewNavigation } from 'react-native-webview';
 import type { IOSWebViewProps } from 'react-native-webview/lib/WebViewTypes';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -143,11 +140,18 @@ export function WebSearchHost() {
   const [nav, setNav] = useState<Nav>(NO_NAV);
   const [okKeys, setOkKeys] = useState<Record<number, boolean>>({}); // на странице есть песня
 
-  // ── Свайп от левого края вправо — обратно в приложение ──
-  const { width: winW } = useWindowDimensions();
-  const tx = useSharedValue(0);
-  useEffect(() => { if (r) tx.value = 0; }, [r, tx]);
-  const layerStyle = useAnimatedStyle(() => ({ transform: [{ translateX: tx.value }] }));
+  // ── Свайп вправо — обратно в приложение, как у плейлиста и песни (BackPager в App.tsx):
+  //    лента из двух страниц, слева пустая (сквозь неё видно приложение), справа браузер ──
+  const { width: W } = useWindowDimensions();
+  const pager = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const swiping = useRef(false);
+  const left = useRef(false);
+  useEffect(() => { if (r) left.current = false; }, [r]);
+  const pagerEnd = (pos: number) => {
+    if (!swiping.current) return;
+    swiping.current = false;
+    if (pos < W / 2 && !left.current) { left.current = true; close(); }
+  };
 
   const say = (m: string, ms = 2600) => {
     clearTimeout(msgTimer.current);
@@ -307,18 +311,6 @@ export function WebSearchHost() {
     onTake?.(t);
   };
 
-  const makePan = () => Gesture.Pan()
-    .activeOffsetX(12)
-    .failOffsetY([-20, 20])
-    .onUpdate((e) => { tx.value = Math.max(0, e.translationX); })
-    .onEnd((e) => {
-      if (tx.value > winW * 0.3 || e.velocityX > 800) {
-        tx.value = withTiming(winW, { duration: 180 }, (fin) => { if (fin) scheduleOnRN(close); });
-      } else {
-        tx.value = withSpring(0, { damping: 20, stiffness: 260 });
-      }
-    });
-
   if (!r) return null;
   const qn = order.length;
   const queueSong = r.queue && !done ? getSong(order[qi]) : undefined;
@@ -328,9 +320,25 @@ export function WebSearchHost() {
   return (
     // Не Modal: WebView внутри Modal на новой архитектуре молча роняет приложение.
     // Слой поверх всего приложения (над вкладками), выезжает снизу.
-    <Animated.View style={[styles.layer, layerStyle]}>
-      <View style={[styles.root, { backgroundColor: theme.bg2, paddingTop: insets.top }]}>
-        <GestureDetector gesture={makePan()}>
+    <View style={styles.layer}>
+    <ScrollView
+      ref={pager}
+      horizontal
+      pagingEnabled
+      bounces={false}
+      directionalLockEnabled
+      showsHorizontalScrollIndicator={false}
+      contentOffset={{ x: W, y: 0 }}
+      onLayout={() => { if (!swiping.current) pager.current?.scrollTo({ x: W, animated: false }); }}
+      onScrollBeginDrag={() => { swiping.current = true; }}
+      onScrollEndDrag={(e) => { const pos = e.nativeEvent.contentOffset.x; if (Math.abs(pos - Math.round(pos / W) * W) < 0.5) pagerEnd(pos); }}
+      onMomentumScrollEnd={(e) => pagerEnd(e.nativeEvent.contentOffset.x)}
+      keyboardShouldPersistTaps="handled"
+      style={StyleSheet.absoluteFill}
+      contentContainerStyle={{ flexGrow: 1 }}
+    >
+      <View style={{ width: W }} pointerEvents="none" />
+      <View style={[styles.root, { width: W, backgroundColor: theme.bg2, paddingTop: insets.top }]}>
         <View style={styles.top}>
           <View style={[styles.field, { backgroundColor: theme.bg3 }]}>
             <Ionicons name="search" size={16} color={C.text3} />
@@ -347,7 +355,6 @@ export function WebSearchHost() {
             />
           </View>
         </View>
-        </GestureDetector>
 
         {queueSong ? (
           <View style={styles.queue}>
@@ -375,10 +382,6 @@ export function WebSearchHost() {
               />
             </View>
           ) : null)) : null}
-          {/* полоска у левого края: потянул вправо — браузер уезжает, обратно в приложение */}
-          <GestureDetector gesture={makePan()}>
-            <View style={styles.edge} />
-          </GestureDetector>
           {nav.loading ? <View style={styles.spin}><ActivityIndicator color={C.text3} /></View> : null}
           {msg ? <View style={styles.msgWrap} pointerEvents="none"><Text style={styles.msg}>{msg}</Text></View> : null}
           {done ? (
@@ -395,7 +398,6 @@ export function WebSearchHost() {
           ) : null}
         </View>
 
-        <GestureDetector gesture={makePan()}>
         <View style={[styles.bottom, { paddingBottom: Math.max(insets.bottom, 10) }]}>
           {/* ‹ — назад по сайтам, а с первой страницы — обратно в приложение */}
           <Pressable hitSlop={8} onPress={back} style={styles.icon}>
@@ -415,9 +417,9 @@ export function WebSearchHost() {
             </Pressable>
           ) : <View style={{ flex: 1 }} />}
         </View>
-        </GestureDetector>
       </View>
-    </Animated.View>
+    </ScrollView>
+    </View>
   );
 }
 
@@ -436,7 +438,6 @@ const styles = themed(() => StyleSheet.create({
   queue: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingBottom: 8 },
   queueTxt: { flex: 1, color: C.text, fontSize: 15, fontWeight: '600' },
   skip: { color: C.accent, fontSize: 15, fontWeight: '600' },
-  edge: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 28, zIndex: 3 },
   slotOn: { opacity: 1, zIndex: 1 },
   slotOff: { opacity: 0, zIndex: 0 },
   doneWrap: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 5, padding: 24, justifyContent: 'center', gap: 12 },
