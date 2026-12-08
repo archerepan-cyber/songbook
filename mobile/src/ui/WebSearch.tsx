@@ -444,7 +444,12 @@ export function WebSearchHost() {
                   }
                   navs.current[k] = n;
                   if (k === act) setNav(n);
-                  if (k === act && isSearchPage(st.url)) setBacking(false);
+                  // выдача Google дорисовалась (а не только начала грузиться) — заставку убрать
+                  if (k === act && !st.loading && isSearchPage(st.url)) setBacking(false);
+                  // сайт начал открываться: заставку убрать чуть погодя (iOS ещё показывает прошлую
+                  // страницу, пока новая не начнёт рисоваться), а когда догрузился — сразу
+                  const siteNow = onSite(st.url) && !/\.google\./.test(st.url.split('/')[2] || '');
+                  if (siteNow && st.loading) setTimeout(() => setHuntKey(s.key, false), 700);
                 }}
               />
             </View>
