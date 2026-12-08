@@ -137,6 +137,11 @@ const lateJs = (slotKey: number) => String.raw`(function(){ try {
   setTimeout(probe, 2000);
 } catch (e) {} })(); true;`;
 
+// Временный журнал для отладки: строки «[web] …» видны в окне Expo на Маке
+const t0 = Date.now();
+const wlog = (...a: unknown[]) => console.log('[web]', ((Date.now() - t0) / 1000).toFixed(2), ...a);
+const short = (u: string) => (u || '').replace(/^https?:\/\//, '').slice(0, 45);
+
 export function WebSearchHost() {
   const r = useReq();
   const insets = useSafeAreaInsets();
@@ -169,7 +174,7 @@ export function WebSearchHost() {
   // Пока из выдачи Google открывается сайт — вместо Google экран «Открываю страницу с аккордами…»
   const [hunt, setHunt] = useState<Record<number, boolean>>({});
   const [backing, setBacking] = useState(false); // свайп с сайта: идём в выдачу Google
-  const setHuntKey = (key: number, on: boolean) => setHunt((m) => (!!m[key] === on ? m : { ...m, [key]: on }));
+  const setHuntKey = (key: number, on: boolean) => { wlog('hunt', key, on); setHunt((m) => (!!m[key] === on ? m : { ...m, [key]: on })); };
   const startHunt = (key: number) => { setHuntKey(key, true); setTimeout(() => setHuntKey(key, false), 7000); };
   // Свой список страниц окна: где выдача Google, где сайты (чтобы ‹ с сайта вела в Google)
   const stacks = useRef<Record<number, string[]>>({});
@@ -189,12 +194,14 @@ export function WebSearchHost() {
   const startOffset = useMemo(() => ({ x: W, y: 0 }), [W]);
   const [returningUi, setReturningUi] = useState(false);
   const finishReturn = () => {
+    wlog('finishReturn', returning.current);
     if (!returning.current) return;
     returning.current = false;
     pager.current?.scrollTo({ x: W, animated: false });
     setTimeout(() => setReturningUi(false), 50);
   };
   const pagerEnd = (pos: number) => {
+    wlog('pagerEnd', Math.round(pos), 'swiping', swiping.current, 'url', short(navs.current[act].url));
     if (!swiping.current) return;
     swiping.current = false;
     if (pos >= W / 2 || left.current) return;
@@ -275,6 +282,7 @@ export function WebSearchHost() {
   const onSite = (url: string) => !!url && !url.startsWith('about:') && !isSearchPage(url);
   /** ‹ — с сайта назад (до выдачи Google), с выдачи Google — обратно в приложение. */
   const back = () => {
+    wlog('back', short(nav.url), 'stack', (stacks.current[slots[act].key] || []).map(short));
     const sl = slots[act];
     if (!onSite(nav.url) || !sl.home) { close(); return; }
     const st = stacks.current[sl.key] || [];
@@ -341,6 +349,7 @@ export function WebSearchHost() {
   const onMessage = async (e: WebViewMessageEvent) => {
     let g: PageGrab & { tag?: string };
     try { g = JSON.parse(e.nativeEvent.data); } catch { setBusy(false); return; }
+    wlog('msg', g.tag);
     if (g.tag && /^(nopick|shown):/.test(g.tag)) { setHuntKey(Number(g.tag.split(':')[1]), false); return; }
     if (g.tag && g.tag.startsWith('gready:')) {
       // выдача Google, на которую вернулись свайпом, нарисована — браузер на место
@@ -413,7 +422,7 @@ export function WebSearchHost() {
       showsHorizontalScrollIndicator={false}
       contentOffset={startOffset}
       onLayout={() => { if (!swiping.current && !returning.current) pager.current?.scrollTo({ x: W, animated: false }); }}
-      onScrollBeginDrag={() => { swiping.current = true; }}
+      onScrollBeginDrag={() => { wlog('swipe begin'); swiping.current = true; }}
       onScrollEndDrag={(e) => { const pos = e.nativeEvent.contentOffset.x; if (Math.abs(pos - Math.round(pos / W) * W) < 0.5) pagerEnd(pos); }}
       onMomentumScrollEnd={(e) => pagerEnd(e.nativeEvent.contentOffset.x)}
       keyboardShouldPersistTaps="handled"
@@ -464,6 +473,7 @@ export function WebSearchHost() {
                 injectedJavaScriptBeforeContentLoaded={earlyJs(s.key)}
                 injectedJavaScript={lateJs(s.key)}
                 onNavigationStateChange={(st: WebViewNavigation) => {
+                  wlog('nav', k, k === act ? 'act' : 'bg', st.loading ? 'loading' : 'done', 'back', st.canGoBack, short(st.url));
                   const n = { url: st.url, back: st.canGoBack, fwd: st.canGoForward, loading: st.loading };
                   if (navs.current[k].url !== st.url) setOkKeys((m) => (m[s.key] ? { ...m, [s.key]: false } : m));
                   if (!st.loading && st.url) {
