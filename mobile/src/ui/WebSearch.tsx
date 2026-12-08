@@ -67,7 +67,7 @@ type Nav = { url: string; back: boolean; fwd: boolean; loading: boolean };
 const NO_NAV: Nav = { url: '', back: false, fwd: false, loading: false };
 /** Окно браузера. В очереди их два: в одном песня, которую смотришь, во втором тихо
  *  грузится следующая — после «Забрать и дальше» она появляется сразу. */
-type Slot = { key: number; qi: number; uri: string };
+type Slot = { key: number; qi: number; uri: string; home: string }; // home — выдача Google этого окна
 
 /** Сайты с аккордами — из результатов Google сразу открывается первый такой (и в очереди, и в обычном поиске). */
 const CHORD_SITES = 'amdm\\.ru|rusakk\\.ru|ackordofmine|mychords\\.net|ultimate-guitar\\.com|akkordbard|5lad\\.ru|pesnipodgitaru|guitarprofy|akkords\\.pro|gitaraclub|e-chords\\.com|chords-songs|holychords|akkordam\\.ru|muzland';
@@ -75,13 +75,13 @@ const grabJs = (tag: string) => PAGE_GRAB_JS.replace('var out = {', `var out = {
 
 /** Выполняется на каждой странице окна (injectedJavaScript): на выдаче Google — один раз на запрос
  *  сразу открыть первый сайт с аккордами; на странице песни — проверить, есть ли что забрать. */
-const pageJs = (probeTag: string) => String.raw`(function(){ try {
+const pageJs = (slotKey: number) => String.raw`(function(){ try {
   var isG = /(^|\.)google\.[a-z.]+$/i.test(location.hostname) && location.pathname === '/search';
   if (isG) {
     var q = ''; try { q = new URLSearchParams(location.search).get('q') || ''; } catch (e) {}
     var key = 'sbauto:' + q;
     var done = false; try { done = !!sessionStorage.getItem(key); } catch (e) {}
-    if (done) return;
+    if (done) { window.ReactNativeWebView.postMessage(JSON.stringify({ tag: 'nopick:${slotKey}' })); return; }
     var SITES = /${CHORD_SITES}/i;
     var bad = /(google\.|gstatic|youtube\.|youtu\.be|webcache|translate\.goog|yandex\.|vk\.com)/i;
     var tries = 0;
@@ -100,7 +100,7 @@ const pageJs = (probeTag: string) => String.raw`(function(){ try {
         var head = !!(a.querySelector('h3') || a.querySelector('[role="heading"]'));
         if (!site) {
           var c = a.querySelector('cite');
-          var m = String((c && (c.innerText || c.textContent)) || a.innerText || '').match(/https?:\/\/[^\s›\/]+/);
+          var m = String((c && (c.innerText || c.textContent)) || a.innerText || a.textContent || '').match(/https?:\/\/[^\s›\/]+/);
           if (m) site = m[0];
         }
         return { h: h, site: site, head: head };
@@ -110,13 +110,14 @@ const pageJs = (probeTag: string) => String.raw`(function(){ try {
       for (var k = 0; k < links.length && !pick; k++) if (SITES.test(links[k].site)) pick = links[k].h;
       if (!pick) for (var j = 0; j < links.length && !pick; j++) if (links[j].head) pick = links[j].h;
       if (pick) { try { sessionStorage.setItem(key, '1'); } catch (e) {} location.href = pick; return; }
-      if (++tries < 12) setTimeout(pickIt, 400); // выдача дорисовывается не сразу
+      if (++tries < 60) { setTimeout(pickIt, 100); return; } // выдача дорисовывается не сразу
+      window.ReactNativeWebView.postMessage(JSON.stringify({ tag: 'nopick:${slotKey}' }));
     };
     pickIt();
     return;
   }
   if (/(^|\.)(google|yandex|ya|bing|duckduckgo)\.[a-z.]+$/i.test(location.hostname)) return;
-  var probe = function(){ try { ${grabJs(probeTag)} } catch (e) {} };
+  var probe = function(){ try { ${grabJs(`probe:${slotKey}`)} } catch (e) {} };
   setTimeout(probe, 400);
   setTimeout(probe, 2000);
 } catch (e) {} })(); true;`;
@@ -149,7 +150,13 @@ export function WebSearchHost() {
 
   // ── два окна ──
   const keySeq = useRef(0);
-  const [slots, setSlots] = useState<Slot[]>([{ key: 0, qi: -1, uri: 'about:blank' }, { key: 0, qi: -1, uri: 'about:blank' }]);
+  const [slots, setSlots] = useState<Slot[]>([{ key: 0, qi: -1, uri: 'about:blank', home: '' }, { key: 0, qi: -1, uri: 'about:blank', home: '' }]);
+  // Пока из выдачи Google открывается сайт — вместо Google экран «Открываю страницу с аккордами…»
+  const [hunt, setHunt] = useState<Record<number, boolean>>({});
+  const setHuntKey = (key: number, on: boolean) => setHunt((m) => (!!m[key] === on ? m : { ...m, [key]: on }));
+  const startHunt = (key: number) => { setHuntKey(key, true); setTimeout(() => setHuntKey(key, false), 7000); };
+  // Свой список страниц окна: где выдача Google, где сайты (чтобы ‹ с сайта вела в Google)
+  const stacks = useRef<Record<number, string[]>>({});
   const [act, setAct] = useState(0);
   const navs = useRef<Nav[]>([NO_NAV, NO_NAV]);
   const [nav, setNav] = useState<Nav>(NO_NAV);
@@ -165,7 +172,15 @@ export function WebSearchHost() {
   const pagerEnd = (pos: number) => {
     if (!swiping.current) return;
     swiping.current = false;
-    if (pos < W / 2 && !left.current) { left.current = true; close(); }
+    if (pos >= W / 2 || left.current) return;
+    if (onSite(navs.current[act].url) && slots[act].home) {
+      // на сайте свайп — как ‹: обратно в Google, браузер встаёт на место
+      pager.current?.scrollTo({ x: W, animated: true });
+      back();
+      return;
+    }
+    left.current = true;
+    close();
   };
 
   const say = (m: string, ms = 2600) => {
@@ -174,8 +189,13 @@ export function WebSearchHost() {
     msgTimer.current = setTimeout(() => setMsg(''), ms);
   };
 
-  const slotFor = (list: string[], i: number): Slot =>
-    i < list.length ? { key: ++keySeq.current, qi: i, uri: searchUrl(qQuery(list[i])) } : { key: ++keySeq.current, qi: -1, uri: 'about:blank' };
+  const slotFor = (list: string[], i: number): Slot => {
+    const key = ++keySeq.current;
+    if (i >= list.length) return { key, qi: -1, uri: 'about:blank', home: '' };
+    const u = searchUrl(qQuery(list[i]));
+    startHunt(key);
+    return { key, qi: i, uri: u, home: u };
+  };
 
   /** Начать круг очереди с песни 0 (во втором окне сразу грузится песня 1). */
   const startRound = (list: string[]) => {
@@ -203,7 +223,10 @@ export function WebSearchHost() {
     setDone(false);
     const q = r.query;
     setInput(q);
-    setSlots([{ key: ++keySeq.current, qi: -1, uri: q.trim() ? searchUrl(q) : 'https://www.google.com/' }, { key: 0, qi: -1, uri: 'about:blank' }]);
+    const key = ++keySeq.current;
+    const u = q.trim() ? searchUrl(q) : 'https://www.google.com/';
+    if (q.trim()) startHunt(key);
+    setSlots([{ key, qi: -1, uri: u, home: u }, { key: 0, qi: -1, uri: 'about:blank', home: '' }]);
     setAct(0);
     navs.current = [NO_NAV, NO_NAV];
     setNav(NO_NAV);
@@ -220,16 +243,24 @@ export function WebSearchHost() {
     cur?.onClose?.();
   };
 
-  /** ‹ — назад по сайтам; с выдачи Google (или если дальше некуда) — обратно в приложение. */
+  const onSite = (url: string) => !!url && !url.startsWith('about:') && !isSearchPage(url);
+  /** ‹ — с сайта назад (до выдачи Google), с выдачи Google — обратно в приложение. */
   const back = () => {
-    if (nav.back && !isSearchPage(nav.url)) webs[act].current?.goBack();
-    else close();
+    const sl = slots[act];
+    if (!onSite(nav.url) || !sl.home) { close(); return; }
+    const st = stacks.current[sl.key] || [];
+    const prev = st.length >= 2 ? st[st.length - 2] : '';
+    if (prev && !isSearchPage(prev) && nav.back) { webs[act].current?.goBack(); return; }   // на прошлую страницу сайта
+    // на выдачу Google (прямо, не через переходник Google — он бы снова открыл сайт)
+    webs[act].current?.injectJavaScript(`location.href = ${JSON.stringify(sl.home)}; true;`);
   };
 
   const go = (text = input) => {
     if (!text.trim()) return;
     const u = toUrl(text);
-    setSlots((ss) => ss.map((s, i) => (i === act ? { ...s, uri: u + (u === s.uri ? '#' : '') } : s)));
+    const isQ = isSearchPage(u);
+    if (isQ) startHunt(slots[act].key);
+    setSlots((ss) => ss.map((s, i) => (i === act ? { ...s, uri: u + (u === s.uri ? '#' : ''), home: isQ ? u : s.home } : s)));
   };
 
   /** Следующая песня очереди (skip — пропущена, вернёмся к ней в конце). */
@@ -250,10 +281,12 @@ export function WebSearchHost() {
       setAct(other);
       setNav(navs.current[other]);
       const old = act;
-      setSlots((ss) => ss.map((s, k) => (k === old ? slotFor(order, i + 1) : s)));
+      const ns = slotFor(order, i + 1);
+      setSlots((ss) => ss.map((s, k) => (k === old ? ns : s)));
       navs.current[old] = NO_NAV;
     } else {
-      setSlots((ss) => ss.map((s, k) => (k === act ? slotFor(order, i) : s)));
+      const ns = slotFor(order, i);
+      setSlots((ss) => ss.map((s, k) => (k === act ? ns : s)));
       navs.current[act] = NO_NAV;
       setNav(NO_NAV);
     }
@@ -279,6 +312,7 @@ export function WebSearchHost() {
   const onMessage = async (e: WebViewMessageEvent) => {
     let g: PageGrab & { tag?: string };
     try { g = JSON.parse(e.nativeEvent.data); } catch { setBusy(false); return; }
+    if (g.tag && g.tag.startsWith('nopick:')) { setHuntKey(Number(g.tag.slice(7)), false); return; }
     if (g.tag && g.tag.startsWith('probe:')) {
       const key = Number(g.tag.slice(6));
       const ok = !!parsePage(g);
@@ -387,17 +421,29 @@ export function WebSearchHost() {
                 ref={webs[k]}
                 source={{ uri: s.uri }}
                 onMessage={onMessage}
-                injectedJavaScript={pageJs(`probe:${s.key}`)}
+                injectedJavaScript={pageJs(s.key)}
                 onNavigationStateChange={(st: WebViewNavigation) => {
                   const n = { url: st.url, back: st.canGoBack, fwd: st.canGoForward, loading: st.loading };
                   if (navs.current[k].url !== st.url) setOkKeys((m) => (m[s.key] ? { ...m, [s.key]: false } : m));
+                  if (!st.loading && st.url) {
+                    const stk = stacks.current[s.key] || (stacks.current[s.key] = []);
+                    if (isSearchPage(st.url)) stacks.current[s.key] = [st.url];
+                    else if (onSite(st.url) && !/\.google\./.test(st.url.split('/')[2] || '') && stk[stk.length - 1] !== st.url) stk.push(st.url);
+                    if (onSite(st.url) && !/\.google\./.test(st.url.split('/')[2] || '')) setHuntKey(s.key, false);
+                  }
                   navs.current[k] = n;
                   if (k === act) setNav(n);
                 }}
               />
             </View>
           ) : null)) : null}
-          {nav.loading ? <View style={styles.spin}><ActivityIndicator color={C.text3} /></View> : null}
+          {hunt[slots[act].key] ? (
+            <View style={[styles.hunt, { backgroundColor: theme.bg2 }]}>
+              <ActivityIndicator color={C.text3} />
+              <Text style={styles.huntTxt}>Открываю страницу с аккордами…</Text>
+            </View>
+          ) : null}
+          {nav.loading && !hunt[slots[act].key] ? <View style={styles.spin}><ActivityIndicator color={C.text3} /></View> : null}
           {msg ? <View style={styles.msgWrap} pointerEvents="none"><Text style={styles.msg}>{msg}</Text></View> : null}
           {done ? (
             <View style={[styles.doneWrap, { backgroundColor: theme.bg2 }]}>
@@ -453,6 +499,8 @@ const styles = themed(() => StyleSheet.create({
   queue: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingBottom: 8 },
   queueTxt: { flex: 1, color: C.text, fontSize: 15, fontWeight: '600' },
   skip: { color: C.accent, fontSize: 15, fontWeight: '600' },
+  hunt: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 4, alignItems: 'center', justifyContent: 'center', gap: 12 },
+  huntTxt: { color: C.text3, fontSize: 15 },
   slotOn: { opacity: 1, zIndex: 1 },
   slotOff: { opacity: 0, zIndex: 0 },
   doneWrap: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 5, padding: 24, justifyContent: 'center', gap: 12 },
