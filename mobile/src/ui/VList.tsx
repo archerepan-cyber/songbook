@@ -10,7 +10,7 @@
 // Высоты строк запоминаются, пока строки видны; для ещё не нарисованных — средняя.
 
 import {
-  createContext, memo, useContext, useLayoutEffect, useMemo, useRef, useState,
+  createContext, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState,
   type ReactElement, type ReactNode,
 } from 'react';
 import { FlatList, Pressable, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
@@ -25,6 +25,7 @@ import { usePagerLock } from '../nav/swipe';
 import type { Tab } from '../nav/nav';
 
 const EDGE = 90;  // ближе стольких пикселей к краю — список едет сам
+const HANDLE_ZONE = 72; // полоса справа, где у строк «≡»: только там касание может стать перетаскиванием
 const SPEED = 14; // максимум пикселей за кадр
 
 type DragCtxT = {
@@ -135,6 +136,10 @@ export function VList<T>({
   const fingerT = useSharedValue(0);      // сдвиг пальца от места касания
   const floatY0 = useSharedValue(0);      // где была строка на экране, когда её подняли
   const down = useSharedValue({ x: 0, y: 0, t: 0 });
+  const boxW = useSharedValue(0);
+  const canReorder = useSharedValue(!!onReorder);
+  const reorderable = !!onReorder;
+  useEffect(() => { canReorder.value = reorderable; }, [reorderable, canReorder]);
 
   // ── Перетаскивание (обычный JavaScript) ──
   const drag = useRef<{ index: number; startOff: number; t: number; absY: number; dropped: boolean; t0?: number } | null>(null);
@@ -274,9 +279,11 @@ export function VList<T>({
   // ── Жест на весь список: включается, только когда строку подняли за «≡» ──
   const pan = useMemo(() => Gesture.Pan()
     .manualActivation(true)
-    .onTouchesDown((e) => {
+    .onTouchesDown((e, m) => {
       const p = e.allTouches[0];
-      if (p) down.value = { x: p.absoluteX, y: p.absoluteY, t: Date.now() };
+      // Палец не на «≡» — это прокрутка, свайп вкладок или нажатие: жест сразу уходит и не мешает
+      if (!p || !canReorder.value || p.x < boxW.value - HANDLE_ZONE) { m.fail(); return; }
+      down.value = { x: p.absoluteX, y: p.absoluteY, t: Date.now() };
     })
     .onTouchesMove((e, m) => {
       if (active.value) { m.activate(); return; }
@@ -307,7 +314,7 @@ export function VList<T>({
     <ReorderScrollProvider value={ctx}>
       <DragCtx.Provider value={dragCtx}>
         <GestureDetector gesture={pan}>
-          <View ref={box} style={{ flex: 1 }} onLayout={remeasure} collapsable={false}>
+          <View ref={box} style={{ flex: 1 }} onLayout={(e) => { boxW.value = e.nativeEvent.layout.width; remeasure(); }} collapsable={false}>
             <FlatList
               ref={list}
               data={data}
