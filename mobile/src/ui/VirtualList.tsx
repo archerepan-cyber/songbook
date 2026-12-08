@@ -129,8 +129,6 @@ export function VirtualList<T>({
           initialNumToRender={12}
           maxToRenderPerBatch={10}
           windowSize={holding ? 999 : 5}
-          // Строки над экраном поменялись (перенесли песню сверху вниз) — видимые остаются на месте
-          maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
         />
       </View>
     </ReorderScrollProvider>
