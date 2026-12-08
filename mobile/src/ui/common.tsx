@@ -211,7 +211,11 @@ export function Sheet({ visible, onClose, title, children, scroll = true }: {
         const below = y + newH + 14 - (sy + sh);
         if (below > 0) d = below;
         if (y - d - 28 < sy) d = y - 28 - sy;    // верх с подписью не уходит за край
-        if (room > 60) setLimit(room);
+        // и не ниже верха клавиатуры (на случай, если шторка доходит до неё)
+        const km = Keyboard.metrics();
+        let limit = room;
+        if (km && km.screenY > 0) limit = Math.min(limit, Math.floor(km.screenY - 10 - (y - d)));
+        if (limit > 60) setLimit(limit);
         if (Math.abs(d) >= 1) sv.scrollTo({ y: Math.max(0, scrollY.current + d), animated: true });
         holdBusy(400); // дать плавной прокрутке доехать
       });
@@ -398,22 +402,18 @@ export function Input(props: React.ComponentProps<typeof TextInput>) {
   const t = useTheme();
   const sheet = useContext(SheetScrollCtx);
   const { ref, setRef, handlers: tapOnly } = useTapOnlyFocus(props);
-  const lastText = useRef(props.value);
-  const seed = useRef(0);
   const focused = useRef(false);
   const [ownH, setOwnH] = useState(0);
   // Низ поля не должен уходить под клавиатуру: иначе последние строки длинного текста
   // (например, забранного из интернета) не промотать в видимую часть.
   const [kbLimit, setKbLimit] = useState<number | null>(null);
-  const kbUp = useRef(false);
   useEffect(() => {
     if (!props.multiline || !sheet) return;
     const a = Keyboard.addListener('keyboardDidShow', () => {
-      kbUp.current = true;
       // клавиатура встала — подогнать поле одним движением
       if (focused.current) setTimeout(() => { if (ref.current) sheet.fit(ref.current, setKbLimit); }, 50);
     });
-    const b = Keyboard.addListener('keyboardWillHide', () => { kbUp.current = false; setKbLimit(null); });
+    const b = Keyboard.addListener('keyboardWillHide', () => { setKbLimit(null); });
     return () => { a.remove(); b.remove(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.multiline, !!sheet]);
@@ -431,24 +431,15 @@ export function Input(props: React.ComponentProps<typeof TextInput>) {
   const show = () => {
     if (focused.current && ref.current) sheet.reveal(ref.current);
   };
-  // Текст НЕ гоняем туда-обратно на каждую букву (value): на iOS, если после Enter JS присылает
-  // тот же текст обратно, поле сбрасывает прокрутку и догоняет курсор — текст дёргается.
-  // Поэтому поле само хранит текст (defaultValue), а если текст поменяли снаружи
-  // (например, «Забрать в песню») — поле пересоздаётся с новым текстом.
-  const { value, ...rest } = props;
-  if (value !== lastText.current) { lastText.current = value; seed.current += 1; focused.current = false; }
   return (
     <TextInput
-      key={seed.current}
       ref={setRef}
       placeholderTextColor={C.text3}
-      {...rest}
-      defaultValue={value}
-      onChangeText={(txt) => { lastText.current = txt; props.onChangeText?.(txt); }}
+      {...props}
       {...tapOnly}
       onFocus={(e) => { focused.current = true; sheet.setActive(show); props.onFocus?.(e);
         // клавиатура уже открыта (перешёл из другого поля) — подогнать сразу; иначе это сделает fit
-        if (kbUp.current) setTimeout(() => { if (ref.current) sheet.fit(ref.current, setKbLimit); }, 60);
+        if (Keyboard.isVisible()) setTimeout(() => { if (ref.current) sheet.fit(ref.current, setKbLimit); }, 60);
       }}
       onBlur={(e) => { focused.current = false; sheet.setActive(null); props.onBlur?.(e); }}
       onContentSizeChange={(e) => { props.onContentSizeChange?.(e); requestAnimationFrame(show); }}
@@ -506,7 +497,8 @@ export const styles = themed(() => StyleSheet.create({
   fl: { color: C.text3, fontSize: 12, fontWeight: '600', letterSpacing: 0.5, textTransform: 'uppercase', marginBottom: 6 },
   fi: { borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 16, color: C.text },
   fiMulti: { minHeight: 140, maxHeight: 240, // выше не растёт — прокручивается само, печать не уходит под клавиатуру
-  textAlignVertical: 'top', lineHeight: 24 },
+  // без lineHeight: с ним iOS после Enter перерисовывает весь текст и он дёргается
+  textAlignVertical: 'top' },
   actions: { flexDirection: 'row', gap: 10, paddingHorizontal: 20, paddingTop: 8 },
   btnC: { flex: 1, padding: 14, borderRadius: 14, alignItems: 'center' },
   btnCTxt: { color: C.text2, fontSize: 15, fontWeight: '600' },
