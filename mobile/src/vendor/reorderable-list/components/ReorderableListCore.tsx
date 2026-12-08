@@ -37,6 +37,7 @@ import Animated, {
   useAnimatedReaction,
   useAnimatedRef,
   useAnimatedScrollHandler,
+  useAnimatedStyle,
   useComposedEventHandler,
   useDerivedValue,
   useSharedValue,
@@ -45,7 +46,7 @@ import Animated, {
   useFrameCallback,
 } from 'react-native-reanimated';
 
-import {ReorderableListContext} from '../contexts';
+import {ReorderableCellContext, ReorderableListContext} from '../contexts';
 import {ReorderableListProps, ReorderableListState} from '../types';
 import {
   AUTOSCROLL_CONFIG,
@@ -120,6 +121,11 @@ const ReorderableListCore = <T,>(
   const prevItemCount = useRef(data.length);
 
   const [forceDisableScroll, setForceDisableScroll] = useState(false);
+  // Правка 3: «летящая копия» перетаскиваемой строки поверх списка. Список «Меньше» убирает
+  // строки далеко от экрана — вместе с ними пропадала и та, что под пальцем. Копия не пропадает.
+  const [floatIndex, setFloatIndex] = useState(-1);
+  const floatStartXY = useSharedValue(0);
+  const floatShown = useSharedValue(false);
   const scrollEnabledProp = usePropAsSharedValue(scrollEnabled);
   const currentScrollEnabled = useSharedValue(scrollEnabled);
 
@@ -239,6 +245,7 @@ const ReorderableListCore = <T,>(
       dropIndicatorTranslationXY,
       itemLayoutAnimation: itemLayoutAnimationPropRef,
       horizontal: horizontalProp,
+      floatShown,
       cellAnimations: {
         ...cellAnimations,
         transform:
@@ -468,6 +475,7 @@ const ReorderableListCore = <T,>(
     'worklet';
 
     state.value = ReorderableListState.IDLE;
+    floatShown.value = false;
     draggedIndex.value = -1;
     dragXY.value = 0;
     dragScrollTranslationXY.value = 0;
@@ -487,7 +495,10 @@ const ReorderableListCore = <T,>(
   ]);
 
   const resetSharedValuesAfterAnimations = useCallback(() => {
-    setTimeout(runOnUI(resetSharedValues), animationDurationProp.value);
+    setTimeout(() => {
+      runOnUI(resetSharedValues)();
+      setFloatIndex(-1);
+    }, animationDurationProp.value);
   }, [resetSharedValues, animationDurationProp]);
 
   const markCells = (fromIndex: number, toIndex: number) => {
@@ -509,6 +520,7 @@ const ReorderableListCore = <T,>(
 
   const reorder = (fromIndex: number, toIndex: number) => {
     runOnUI(resetSharedValues)();
+    setFloatIndex(-1);
 
     if (fromIndex !== toIndex) {
       markCells(fromIndex, toIndex);
@@ -937,8 +949,8 @@ const ReorderableListCore = <T,>(
       0,
       Math.min(1, dir < 0 ? (area.start - xy) / zone : (xy - area.end) / zone),
     );
-    // от 0,25 до 1,2 пикселя за миллисекунду (примерно 4–20 за кадр)
-    const speed = (0.25 + 0.95 * depth) * autoscrollSpeedScale;
+    // от 0,2 до 0,8 пикселя за миллисекунду (примерно 3–13 за кадр) — не обгоняет дорисовку строк
+    const speed = (0.2 + 0.6 * depth) * autoscrollSpeedScale;
     const max = Math.max(0, contentSize.value - flatListSize.value);
     const from = flatListScrollOffsetXY.value;
     const next = Math.max(0, Math.min(max, from + dir * speed * dt));
@@ -1044,6 +1056,8 @@ const ReorderableListCore = <T,>(
         draggedSize.value = itemSize.value[index];
         dropIndicatorTranslationXY.value = itemOffset.value[index];
         draggedIndex.value = index;
+        floatStartXY.value = itemOffset.value[index] ?? 0;
+        runOnJS(setFloatIndex)(index);
         currentIndex.value = index;
         state.value = ReorderableListState.DRAGGED;
 
@@ -1160,9 +1174,26 @@ const ReorderableListCore = <T,>(
     ),
   );
 
+  const floatStyle = useAnimatedStyle(() => {
+    const y = floatStartXY.value + dragXY.value - flatListScrollOffsetXY.value;
+    return {
+      opacity: floatShown.value ? opacityDefault.value : 0,
+      transform: [
+        horizontalProp.value ? {translateX: y} : {translateY: y},
+        {scale: scaleDefault.value},
+      ],
+    };
+  });
+  const floatItem = floatIndex >= 0 && floatIndex < data.length ? data[floatIndex] : undefined;
+  const floatCtx = useMemo(
+    () => ({index: floatIndex, dragHandler: () => {}, draggedIndex, isActive: true}),
+    [floatIndex, draggedIndex],
+  );
+
   return (
     <ReorderableListContext.Provider value={listContextValue}>
       <GestureDetector gesture={combinedGesture}>
+        <Animated.View style={{flex: 1}}>
         <AnimatedFlatList
           {...rest}
           ref={handleRef}
@@ -1181,6 +1212,24 @@ const ReorderableListCore = <T,>(
           // We force disable scroll or let the component prop control it.
           scrollEnabled={forceDisableScroll ? false : scrollEnabled}
         />
+        {floatItem !== undefined && rest.renderItem ? (
+          <Animated.View
+            pointerEvents="none"
+            style={[{position: 'absolute', left: 0, right: 0, top: 0, zIndex: 1000}, floatStyle]}
+            onLayout={() => {
+              runOnUI(() => {
+                'worklet';
+                if (draggedIndex.value >= 0) {
+                  floatShown.value = true;
+                }
+              })();
+            }}>
+            <ReorderableCellContext.Provider value={floatCtx}>
+              {rest.renderItem({item: floatItem, index: floatIndex})}
+            </ReorderableCellContext.Provider>
+          </Animated.View>
+        ) : null}
+        </Animated.View>
       </GestureDetector>
     </ReorderableListContext.Provider>
   );

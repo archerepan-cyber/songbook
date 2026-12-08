@@ -124,9 +124,10 @@ export function VirtualList<T>({
           keyboardShouldPersistTaps="handled"
           // Сколько рисовать про запас: экран сверху и два снизу
           initialNumToRender={12}
-          maxToRenderPerBatch={6}
-          updateCellsBatchingPeriod={60}
+          maxToRenderPerBatch={10}
           windowSize={5}
+          // Строки над экраном поменялись (перенесли песню сверху вниз) — видимые остаются на месте
+          maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
         />
       </View>
     </ReorderScrollProvider>
