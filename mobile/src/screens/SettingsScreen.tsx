@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Slider from '@react-native-community/slider';
 import * as ImagePicker from 'expo-image-picker';
 
-import { setPrefs, setSize, usePrefs, useSize, useSizeBusy } from '../store/store';
+import { devFakeLibrary, devRealLibrary, setPrefs, setSize, useDevLibrary, usePrefs, useSize, useSizeBusy } from '../store/store';
 import { Header, SectionLabel } from '../ui/common';
 import { C, TAB_H, currentScheme, overlayLabel, themed, useTheme } from '../ui/theme';
 import { ROLES, colorsFromPhoto, schemeFromColors } from '../ui/scheme';
@@ -110,6 +110,8 @@ export function SettingsScreen() {
         />
         </NoSwipe>
         <Text style={styles.small}>{overlayLabel(app.prefs.overlay)}</Text>
+
+        {__DEV__ ? <DevLibrary /> : null}
 
         <SectionLabel style={[styles.label, { marginTop: 28 }]}>Цвета</SectionLabel>
         <Pressable style={[styles.btn, { backgroundColor: theme.bg3 }, busy && { opacity: 0.6 }]} onPress={pickPhotoColors} disabled={busy}>
@@ -214,3 +216,28 @@ const styles = themed(() => StyleSheet.create({
   roleTxt: { flex: 1, color: C.text, fontSize: 15 },
   dot: { width: 26, height: 26, borderRadius: 13, borderWidth: 1.5, borderColor: C.sep },
 }));
+
+/** Только в режиме разработки: временная библиотека для проверки длинных списков (убрать перед App Store). */
+function DevLibrary() {
+  const n = useDevLibrary();
+  const theme = useTheme();
+  const btn = (label: string, onPress: () => void) => (
+    <Pressable key={label} style={[styles.btn, { backgroundColor: theme.bg3, flex: 1 }]} onPress={onPress}>
+      <Text style={[styles.btnTxt, { color: C.accent }]}>{label}</Text>
+    </Pressable>
+  );
+  return (
+    <>
+      <SectionLabel style={[styles.label, { marginTop: 28 }]}>Проверка (только разработка)</SectionLabel>
+      <Text style={[styles.small, { marginBottom: 8 }]}>
+        {n ? `Сейчас тестовые песни: ${n}. Ничего не сохраняется.` : 'Сейчас ваши песни.'}
+      </Text>
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        {btn('100', () => devFakeLibrary(100))}
+        {btn('1000', () => devFakeLibrary(1000))}
+        {btn('3000', () => devFakeLibrary(3000))}
+        {n ? btn('Мои', devRealLibrary) : null}
+      </View>
+    </>
+  );
+}

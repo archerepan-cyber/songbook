@@ -56,6 +56,37 @@ export const getState = () => state;
 
 // ── Сохранение (с задержкой, чтобы не писать на каждую букву) ──
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
+
+// ── Только для проверки (режим разработки): временная библиотека из выдуманных песен ──
+// Настоящие данные откладываются в сторону, тестовые НЕ сохраняются; «вернуть» — всё как было.
+// Перезапуск приложения тоже возвращает настоящие данные. Убрать перед App Store вместе с кнопкой в «Настройках».
+let devReal: AppState | null = null;
+const devListeners = new Set<() => void>();
+export const useDevLibrary = () => useSyncExternalStore(
+  (f) => { devListeners.add(f); return () => { devListeners.delete(f); }; },
+  () => (devReal ? state.songs.length : 0),
+);
+export function devFakeLibrary(n: number) {
+  if (!devReal) devReal = state;
+  const real = devReal;
+  const pls = real.playlists.filter((p) => p.id !== FAV_ID);
+  const words = ['Ночь', 'Город', 'Дождь', 'Река', 'Огни', 'Ветер', 'Небо', 'Звезда', 'Дорога', 'Песня', 'Море', 'Зима'];
+  const songs: Song[] = Array.from({ length: n }, (_, i) => ({
+    id: 'test' + i,
+    title: `${i + 1}. ${words[i % words.length]} ${words[(i * 7) % words.length].toLowerCase()}` + (i % 9 === 0 ? ' — очень длинное название, чтобы бежала строка' : ''),
+    artist: i % 4 === 0 ? '' : `Исполнитель ${(i % 37) + 1}`,
+    key: 'Am - C - Dm - G', instr: 'Guitar', lyrics: 'Тестовая песня', cover: '',
+    playlistId: pls.length && i % 5 !== 0 ? pls[i % pls.length].id : '',
+  }));
+  const favs = songs.filter((_, i) => i % 50 === 0).map((x) => x.id);
+  state = favRule({ ...real, songs, favs, favColors: {} });
+  emit(); devListeners.forEach((f) => f());
+}
+export function devRealLibrary() {
+  if (!devReal) return;
+  state = devReal; devReal = null;
+  emit(); devListeners.forEach((f) => f());
+}
 /** «Избранное» есть ровно тогда, когда есть хоть одно сердечко. */
 function favRule(st: AppState): AppState {
   const hasPl = st.playlists.some((p) => p.id === FAV_ID);
@@ -73,6 +104,7 @@ function favRule(st: AppState): AppState {
 function set(next: Partial<AppState>, quiet = false) {
   state = favRule({ ...state, ...next });
   if (!quiet) emit();
+  if (devReal) return; // тестовая библиотека — ничего не сохраняем
   if (saveTimer) clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
     AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(state)).catch(() => {});
