@@ -70,7 +70,7 @@ const NO_NAV: Nav = { url: '', back: false, fwd: false, loading: false };
 type Slot = { key: number; qi: number; uri: string };
 
 /** Сайты с аккордами — из результатов Google сразу открывается первый такой (и в очереди, и в обычном поиске). */
-const CHORD_SITES = 'amdm\\.ru|mychords\\.net|ultimate-guitar\\.com|akkordbard|5lad\\.ru|pesnipodgitaru|guitarprofy|akkords\\.pro|gitaraclub|e-chords\\.com|chords-songs|holychords|akkordam\\.ru|muzland';
+const CHORD_SITES = 'amdm\\.ru|rusakk\\.ru|ackordofmine|mychords\\.net|ultimate-guitar\\.com|akkordbard|5lad\\.ru|pesnipodgitaru|guitarprofy|akkords\\.pro|gitaraclub|e-chords\\.com|chords-songs|holychords|akkordam\\.ru|muzland';
 const grabJs = (tag: string) => PAGE_GRAB_JS.replace('var out = {', `var out = { tag: '${tag}',`);
 
 /** Выполняется на каждой странице окна (injectedJavaScript): на выдаче Google — один раз на запрос
@@ -86,16 +86,31 @@ const pageJs = (probeTag: string) => String.raw`(function(){ try {
     var bad = /(google\.|gstatic|youtube\.|youtu\.be|webcache|translate\.goog|yandex\.|vk\.com)/i;
     var tries = 0;
     var pickIt = function(){
+      // Google прячет адрес сайта за своей ссылкой (/goto?url=…, /url?q=…) — сайт узнаём по
+      // подписи под заголовком («https://amdm.ru › akkordi…»), а переходим по ссылке Google
       var links = [].slice.call(document.querySelectorAll('a[href]')).map(function(a){
-        var h = a.href;
-        try { var u = new URL(h); if (/google\./.test(u.hostname) && u.pathname === '/url') h = u.searchParams.get('q') || u.searchParams.get('url') || ''; } catch (e) {}
-        return { h: h, head: !!(a.querySelector('h3') || a.querySelector('[role="heading"]')) };
-      }).filter(function(x){ return /^https?:/.test(x.h) && !bad.test(x.h); });
+        var h = a.href, site = '';
+        try {
+          var u = new URL(h);
+          if (/google\./.test(u.hostname)) {
+            var real = u.searchParams.get('q') || u.searchParams.get('url') || '';
+            if (/^https?:/.test(real)) { h = real; site = real; }
+          } else site = h;
+        } catch (e) {}
+        var head = !!(a.querySelector('h3') || a.querySelector('[role="heading"]'));
+        if (!site) {
+          var c = a.querySelector('cite');
+          var m = String((c && (c.innerText || c.textContent)) || a.innerText || '').match(/https?:\/\/[^\s›\/]+/);
+          if (m) site = m[0];
+        }
+        return { h: h, site: site, head: head };
+      }).filter(function(x){ return x.site && /^https?:/.test(x.h) && !bad.test(x.site); });
       var pick = '';
-      for (var i = 0; i < links.length && !pick; i++) if (SITES.test(links[i].h)) pick = links[i].h;
+      for (var i = 0; i < links.length && !pick; i++) if (links[i].head && SITES.test(links[i].site)) pick = links[i].h;
+      for (var k = 0; k < links.length && !pick; k++) if (SITES.test(links[k].site)) pick = links[k].h;
       if (!pick) for (var j = 0; j < links.length && !pick; j++) if (links[j].head) pick = links[j].h;
       if (pick) { try { sessionStorage.setItem(key, '1'); } catch (e) {} location.href = pick; return; }
-      if (++tries < 6) setTimeout(pickIt, 400);
+      if (++tries < 12) setTimeout(pickIt, 400); // выдача дорисовывается не сразу
     };
     pickIt();
     return;
