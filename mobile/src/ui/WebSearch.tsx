@@ -177,10 +177,11 @@ export function WebSearchHost() {
     if (onSite(navs.current[act].url) && slots[act].home) {
       // на сайте свайп — как ‹: под сайтом была «выдача Google» (не приложение), браузер
       // сразу встаёт на место, пока грузится выдача — заставка вместо сайта
-      pager.current?.scrollTo({ x: W, animated: false });
+      // сначала заставка закрывает сайт, потом браузер встаёт на место — сайт не мелькает
       setBacking(true);
       setTimeout(() => setBacking(false), 3000);
       back();
+      requestAnimationFrame(() => requestAnimationFrame(() => pager.current?.scrollTo({ x: W, animated: false })));
       return;
     }
     left.current = true;
