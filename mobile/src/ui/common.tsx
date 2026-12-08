@@ -135,7 +135,13 @@ export function SectionLabel({ children, style }: { children: ReactNode; style?:
 
 // Шторка сообщает большим полям ввода свою видимую высоту и умеет подвинуть прокрутку к полю,
 // чтобы печатаемая строка не уходила под кнопки и клавиатуру.
-type SheetCtx = { boxH: number; contentH: number; pinned: boolean; reveal: (node: React.ComponentRef<typeof TextInput>) => void; setActive: (fn: (() => void) | null) => void };
+type TI = React.ComponentRef<typeof TextInput>;
+type SheetCtx = {
+  boxH: number; contentH: number; pinned: boolean;
+  reveal: (node: TI) => void;
+  fit: (node: TI, setLimit: (h: number | null) => void) => void;
+  setActive: (fn: (() => void) | null) => void;
+};
 const SheetScrollCtx = createContext<SheetCtx | null>(null);
 
 // ── Нижняя шторка (модальное окно) ──
@@ -176,9 +182,44 @@ export function Sheet({ visible, onClose, title, children, scroll = true }: {
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const scrollY = useRef(0);
   const active = useRef<(() => void) | null>(null);
-  const reveal = (node: React.ComponentRef<typeof TextInput>) => {
+  // Пока выезжает клавиатура, шторка меняет размер несколько раз подряд. Если на каждое
+  // изменение подвигать поле — текст выезжает рывками. Поэтому на это время все подвижки
+  // молчат, а когда клавиатура встала — поле подгоняется ОДНИМ плавным движением (fit).
+  const busy = useRef(false);
+  const busyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const holdBusy = (ms: number) => {
+    busy.current = true;
+    if (busyTimer.current) clearTimeout(busyTimer.current);
+    busyTimer.current = setTimeout(() => { busy.current = false; }, ms);
+  };
+  useEffect(() => {
+    if (!scroll) return;
+    const a = Keyboard.addListener('keyboardWillShow', () => holdBusy(1200));
+    const b = Keyboard.addListener('keyboardWillHide', () => { busy.current = false; });
+    return () => { a.remove(); b.remove(); if (busyTimer.current) clearTimeout(busyTimer.current); };
+  }, [scroll]);
+  const fit = (node: TI, setLimit: (h: number | null) => void) => {
     const sv = scrollRef.current;
-    if (!sv || !node) return;
+    if (!sv || !node) { busy.current = false; return; }
+    const host: any = (sv as any).getNativeScrollRef?.() ?? sv;
+    host.measureInWindow((_sx: number, sy: number, _sw: number, sh: number) => {
+      node.measureInWindow((_x, y, _w, h) => {
+        if (!sh || !h) { busy.current = false; return; }
+        const room = Math.floor(sh - 28 - 14);   // подпись сверху + отступ снизу
+        const newH = room > 60 ? Math.min(h, room) : h;
+        let d = 0;
+        const below = y + newH + 14 - (sy + sh);
+        if (below > 0) d = below;
+        if (y - d - 28 < sy) d = y - 28 - sy;    // верх с подписью не уходит за край
+        if (room > 60) setLimit(room);
+        if (Math.abs(d) >= 1) sv.scrollTo({ y: Math.max(0, scrollY.current + d), animated: true });
+        holdBusy(400); // дать плавной прокрутке доехать
+      });
+    });
+  };
+  const reveal = (node: TI) => {
+    const sv = scrollRef.current;
+    if (!sv || !node || busy.current) return;
     const host: any = (sv as any).getNativeScrollRef?.() ?? sv;
     host.measureInWindow((_sx: number, sy: number, _sw: number, sh: number) => {
       node.measureInWindow((_x, y, _w, h) => {
@@ -193,7 +234,7 @@ export function Sheet({ visible, onClose, title, children, scroll = true }: {
       });
     });
   };
-  const ctx: SheetCtx = { boxH, contentH, pinned, reveal, setActive: (fn) => { active.current = fn; } };
+  const ctx: SheetCtx = { boxH, contentH, pinned, reveal, fit, setActive: (fn) => { active.current = fn; } };
   useEffect(() => {
     if (!kb && pinTop != null) scrollRef.current?.scrollTo({ y: 0, animated: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -362,19 +403,15 @@ export function Input(props: React.ComponentProps<typeof TextInput>) {
   // Низ поля не должен уходить под клавиатуру: иначе последние строки длинного текста
   // (например, забранного из интернета) не промотать в видимую часть.
   const [kbLimit, setKbLimit] = useState<number | null>(null);
-  const kbTop = useRef(0);
-  const fitAboveKeyboard = () => {
-    const node = ref.current;
-    if (!node || !kbTop.current) return;
-    node.measureInWindow((_x, y) => {
-      const room = Math.floor(kbTop.current - 10 - y);
-      setKbLimit((p) => (room > 60 && room !== p ? room : p));
-    });
-  };
+  const kbUp = useRef(false);
   useEffect(() => {
     if (!props.multiline || !sheet) return;
-    const a = Keyboard.addListener('keyboardDidShow', (e) => { kbTop.current = e.endCoordinates.screenY; setTimeout(fitAboveKeyboard, 80); });
-    const b = Keyboard.addListener('keyboardWillHide', () => { kbTop.current = 0; setKbLimit(null); });
+    const a = Keyboard.addListener('keyboardDidShow', () => {
+      kbUp.current = true;
+      // клавиатура встала — подогнать поле одним движением
+      if (focused.current) setTimeout(() => { if (ref.current) sheet.fit(ref.current, setKbLimit); }, 50);
+    });
+    const b = Keyboard.addListener('keyboardWillHide', () => { kbUp.current = false; setKbLimit(null); });
     return () => { a.remove(); b.remove(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.multiline, !!sheet]);
@@ -391,7 +428,6 @@ export function Input(props: React.ComponentProps<typeof TextInput>) {
   const maxH = kbLimit != null ? Math.min(baseH, kbLimit) : baseH;
   const show = () => {
     if (focused.current && ref.current) sheet.reveal(ref.current);
-    if (kbTop.current) setTimeout(fitAboveKeyboard, 320); // после того как шторка подвинула поле
   };
   return (
     <TextInput
@@ -399,7 +435,10 @@ export function Input(props: React.ComponentProps<typeof TextInput>) {
       placeholderTextColor={C.text3}
       {...props}
       {...tapOnly}
-      onFocus={(e) => { focused.current = true; sheet.setActive(show); props.onFocus?.(e); setTimeout(show, 60); }}
+      onFocus={(e) => { focused.current = true; sheet.setActive(show); props.onFocus?.(e);
+        // клавиатура уже открыта (перешёл из другого поля) — подогнать сразу; иначе это сделает fit
+        if (kbUp.current) setTimeout(() => { if (ref.current) sheet.fit(ref.current, setKbLimit); }, 60);
+      }}
       onBlur={(e) => { focused.current = false; sheet.setActive(null); props.onBlur?.(e); }}
       onContentSizeChange={(e) => { props.onContentSizeChange?.(e); requestAnimationFrame(show); }}
       onLayout={(e) => { setOwnH(e.nativeEvent.layout.height); props.onLayout?.(e); }}
