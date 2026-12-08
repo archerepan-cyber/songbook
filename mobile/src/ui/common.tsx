@@ -398,6 +398,8 @@ export function Input(props: React.ComponentProps<typeof TextInput>) {
   const t = useTheme();
   const sheet = useContext(SheetScrollCtx);
   const { ref, setRef, handlers: tapOnly } = useTapOnlyFocus(props);
+  const lastText = useRef(props.value);
+  const seed = useRef(0);
   const focused = useRef(false);
   const [ownH, setOwnH] = useState(0);
   // Низ поля не должен уходить под клавиатуру: иначе последние строки длинного текста
@@ -429,11 +431,20 @@ export function Input(props: React.ComponentProps<typeof TextInput>) {
   const show = () => {
     if (focused.current && ref.current) sheet.reveal(ref.current);
   };
+  // Текст НЕ гоняем туда-обратно на каждую букву (value): на iOS, если после Enter JS присылает
+  // тот же текст обратно, поле сбрасывает прокрутку и догоняет курсор — текст дёргается.
+  // Поэтому поле само хранит текст (defaultValue), а если текст поменяли снаружи
+  // (например, «Забрать в песню») — поле пересоздаётся с новым текстом.
+  const { value, ...rest } = props;
+  if (value !== lastText.current) { lastText.current = value; seed.current += 1; focused.current = false; }
   return (
     <TextInput
+      key={seed.current}
       ref={setRef}
       placeholderTextColor={C.text3}
-      {...props}
+      {...rest}
+      defaultValue={value}
+      onChangeText={(txt) => { lastText.current = txt; props.onChangeText?.(txt); }}
       {...tapOnly}
       onFocus={(e) => { focused.current = true; sheet.setActive(show); props.onFocus?.(e);
         // клавиатура уже открыта (перешёл из другого поля) — подогнать сразу; иначе это сделает fit
