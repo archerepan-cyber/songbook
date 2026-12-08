@@ -1,6 +1,6 @@
 // Общие кусочки интерфейса: шапка, строка поиска, обложки, нижняя шторка, пустой список
 
-import { Children, createContext, isValidElement, memo, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Children, createContext, isValidElement, memo, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { Extrapolation, interpolate, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -319,10 +319,44 @@ export function Field({ label, children }: { label: string; children: ReactNode 
   );
 }
 
+/** Клавиатура — только от настоящего касания, не от прокрутки.
+ *  На iOS TextInput сам вызывает focus() при отпускании пальца, даже если палец
+ *  прокручивал текст (или шторку) — и выезжала клавиатура. Здесь focus() срабатывает,
+ *  только если палец почти не двигался и текст не прокручивался. */
+function useTapOnlyFocus(props: React.ComponentProps<typeof TextInput>) {
+  const ref = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const start = useRef<{ x: number; y: number } | null>(null);
+  const moved = useRef(false);
+  const setRef = useCallback((inst: React.ComponentRef<typeof TextInput> | null) => {
+    ref.current = inst;
+    const i: any = inst;
+    if (i && !i.__tapOnly) {
+      const orig = i.focus.bind(i);
+      i.focus = () => { if (!moved.current) orig(); };
+      i.__tapOnly = true;
+    }
+  }, []);
+  const handlers = {
+    onTouchStart: (e: any) => {
+      moved.current = false;
+      start.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY };
+      props.onTouchStart?.(e);
+    },
+    onTouchMove: (e: any) => {
+      const s = start.current;
+      if (s && Math.abs(e.nativeEvent.pageX - s.x) + Math.abs(e.nativeEvent.pageY - s.y) > 8) moved.current = true;
+      props.onTouchMove?.(e);
+    },
+    onScroll: (e: any) => { if (start.current) moved.current = true; props.onScroll?.(e); },
+    onTouchEnd: (e: any) => { setTimeout(() => { start.current = null; }, 0); props.onTouchEnd?.(e); },
+  };
+  return { ref, setRef, handlers };
+}
+
 export function Input(props: React.ComponentProps<typeof TextInput>) {
   const t = useTheme();
   const sheet = useContext(SheetScrollCtx);
-  const ref = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const { ref, setRef, handlers: tapOnly } = useTapOnlyFocus(props);
   const focused = useRef(false);
   const [ownH, setOwnH] = useState(0);
   // Низ поля не должен уходить под клавиатуру: иначе последние строки длинного текста
@@ -345,7 +379,7 @@ export function Input(props: React.ComponentProps<typeof TextInput>) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.multiline, !!sheet]);
   if (!props.multiline || !sheet) {
-    return <TextInput placeholderTextColor={C.text3} {...props} style={[styles.fi, { backgroundColor: t.bg3 }, props.multiline && styles.fiMulti, props.style]} />;
+    return <TextInput ref={setRef} placeholderTextColor={C.text3} {...props} {...tapOnly} style={[styles.fi, { backgroundColor: t.bg3 }, props.multiline && styles.fiMulti, props.style]} />;
   }
   // Большое поле в шторке: не выше видимой части шторки (иначе низ уходит под кнопки/клавиатуру),
   // дальше текст прокручивается внутри поля, а шторка сама подвигается, чтобы поле было целиком видно.
@@ -361,9 +395,10 @@ export function Input(props: React.ComponentProps<typeof TextInput>) {
   };
   return (
     <TextInput
-      ref={ref}
+      ref={setRef}
       placeholderTextColor={C.text3}
       {...props}
+      {...tapOnly}
       onFocus={(e) => { focused.current = true; sheet.setActive(show); props.onFocus?.(e); setTimeout(show, 60); }}
       onBlur={(e) => { focused.current = false; sheet.setActive(null); props.onBlur?.(e); }}
       onContentSizeChange={(e) => { props.onContentSizeChange?.(e); requestAnimationFrame(show); }}
