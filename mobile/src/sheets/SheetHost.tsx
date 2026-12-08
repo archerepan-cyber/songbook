@@ -303,7 +303,7 @@ function SongActionsSheet({ visible, songId }: { visible: boolean; songId: strin
 // Песни создаются сразу, с названиями и без текста. «Заполнить по очереди» —
 // встроенный поиск идёт по ним одна за другой («Забрать и дальше»).
 // Вид — как карточка быстрого поиска: «＋ Создать плейлист», «ДОБАВИТЬ В ПЛЕЙЛИСТ»
-// (нажал плейлист — песни сразу добавлены туда), «Добавить без плейлиста», «Отмена».
+// (нажал плейлист — песни добавлены туда и сразу открывается поиск аккордов по очереди).
 
 /** Список, набранный до «＋ Создать плейлист»: шторка закрывается ради нового плейлиста
  *  и открывается снова — с тем же списком, и песни сразу идут в новый плейлист. */
@@ -327,9 +327,11 @@ function BatchSheet({ visible }: { visible: boolean }) {
     const lines = linesOf(src);
     if (!lines.length) { toast('Впишите хотя бы одну песню'); return; }
     Keyboard.dismiss();
-    added.current = lines.map((l) => addSong({ ...parse(l), lyrics: '' }, pid).id);
-    setPlId(pid);
-    setMade(added.current.length);
+    // песни добавлены — сразу поиск аккордов по очереди (закрыл браузер — песни остаются без текста)
+    const ids = lines.map((l) => addSong({ ...parse(l), lyrics: '' }, pid).id);
+    added.current = [];
+    closeSheet();
+    setTimeout(() => openWebQueue(ids), 350);
   };
 
   useEffect(() => {
@@ -397,14 +399,14 @@ function BatchSheet({ visible }: { visible: boolean }) {
           <Pressable onPress={newPlaylist}>
             <Text style={styles.bCreatePl}>＋ Создать плейлист</Text>
           </Pressable>
-          <Text style={styles.bAddLbl}>ДОБАВИТЬ В ПЛЕЙЛИСТ</Text>
+          <Text style={styles.bAddLbl}>ДОБАВИТЬ В ПЛЕЙЛИСТ И НАЙТИ АККОРДЫ</Text>
           {app.playlists.map((pl) => (
             <Pressable key={pl.id} style={({ pressed }) => [styles.bPlBtn, { backgroundColor: pressed ? t.bg4 : t.bg3 }]} onPress={() => create(text, pl.id)}>
               <PlaylistCover pl={pl} size={28} radius={6} />
               <Text style={styles.bPlBtnTxt} numberOfLines={1}>{pl.name}</Text>
             </Pressable>
           ))}
-          <Pressable onPress={() => create(text, '')}><Text style={styles.bNoPl}>Добавить без плейлиста</Text></Pressable>
+          <Pressable onPress={() => create(text, '')}><Text style={styles.bNoPl}>Без плейлиста — и найти аккорды</Text></Pressable>
           <Pressable style={[styles.bCancelBtn, { backgroundColor: t.bg3 }]} onPress={cancel}>
             <Text style={styles.bCancelTxt}>Отмена</Text>
           </Pressable>
