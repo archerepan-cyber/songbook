@@ -60,8 +60,17 @@ export function VirtualList<T>({
   );
 
   // Смещение прокрутки нужно бегущим строкам и GIF (они живут в обычном JavaScript)
+  // Сообщаем не на каждый кадр, а при сдвиге от 16 px — меньше работы при быстрой прокрутке
+  const lastSent = useSharedValue(-1000);
   const scrollHandler = useAnimatedScrollHandler({
-    onScroll: (e) => { scheduleOnRN(onOffset, e.contentOffset.y); },
+    onScroll: (e) => {
+      const y = e.contentOffset.y;
+      if (Math.abs(y - lastSent.value) < 16) return;
+      lastSent.value = y;
+      scheduleOnRN(onOffset, y);
+    },
+    onMomentumEnd: (e) => { lastSent.value = e.contentOffset.y; scheduleOnRN(onOffset, e.contentOffset.y); },
+    onEndDrag: (e) => { lastSent.value = e.contentOffset.y; scheduleOnRN(onOffset, e.contentOffset.y); },
   });
 
   // Палец, опущенный на строку, — это прокрутка, а не перетаскивание.
@@ -114,8 +123,9 @@ export function VirtualList<T>({
           ListEmptyComponent={ListEmptyComponent}
           keyboardShouldPersistTaps="handled"
           // Сколько рисовать про запас: экран сверху и два снизу
-          initialNumToRender={14}
-          maxToRenderPerBatch={10}
+          initialNumToRender={12}
+          maxToRenderPerBatch={6}
+          updateCellsBatchingPeriod={60}
           windowSize={5}
         />
       </View>
