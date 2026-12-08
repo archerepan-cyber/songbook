@@ -8,7 +8,7 @@ import { FlatList, Pressable, View, type StyleProp, type ViewStyle } from 'react
 import { Gesture } from 'react-native-gesture-handler';
 import { useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
-import ReorderableList, { useReorderableDrag, type ReorderableListProps } from 'react-native-reorderable-list';
+import ReorderableList, { useReorderableDrag, type ReorderableListProps } from '../vendor/reorderable-list';
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
 import { C } from './theme';
@@ -108,6 +108,7 @@ export function VirtualList<T>({
           onDragEnd={() => { 'worklet'; dragging.value = false; }}
           onScroll={scrollHandler}
           onContentSizeChange={(_w, h) => onContentH(h)}
+          autoscrollThreshold={0.15}
           autoscrollThresholdOffset={{ end: bottomInset }}
           contentContainerStyle={contentContainerStyle}
           ListEmptyComponent={ListEmptyComponent}
