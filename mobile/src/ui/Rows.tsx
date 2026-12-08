@@ -22,7 +22,7 @@ const click = () => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch
 /**
  * Строка, которая отзывается на касание как на сайте:
  * песня — сжимается до 0,96 и подсвечивается, плейлист — сжимается до 0,97
- * и бледнеет. Удержание 0,5 с — меню; перетаскивание за «≡» — в VirtualList / ReorderGrid.
+ * и бледнеет. Удержание (меню, перетаскивание) — в ReorderList.
  */
 function PressRow({ kind, onPress, onLongPress, handle, children, big, side, info }: {
   kind: 'song' | 'pl'; onPress: () => void; onLongPress: () => void; handle?: ReactNode; children: ReactNode; info?: ReactNode;

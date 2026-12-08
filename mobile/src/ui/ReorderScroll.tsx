@@ -1,7 +1,6 @@
 // Прокручиваемая область, которая умеет сама ехать вверх/вниз,
-// когда ярлык тащат за «≡» к краю экрана (сетки «Больше» / «Больше ×2»).
-// Тот же «пульт» (ReorderScrollCtx) раздаёт и список «Меньше» (VirtualList):
-// бегущие строки и GIF у песен через него узнают, видно ли их.
+// когда строку тащат за «≡» к краю экрана. Замена обычному ScrollView
+// на экранах со списками. Всё сделано обычными средствами, без анимаций.
 
 import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { ScrollView, View, type ScrollViewProps } from 'react-native';
@@ -25,17 +24,16 @@ export type ReorderScrollCtx = {
 
 const Ctx = createContext<ReorderScrollCtx | null>(null);
 export const useReorderScroll = () => useContext(Ctx);
-export const ReorderScrollProvider = Ctx.Provider;
 
-/**
- * Общая начинка «пульта» для любой прокрутки.
- * scrollTo — как сдвинуть свою прокрутку без анимации.
- */
-export function useScrollCtx(bottomInset: number, scrollTo: (y: number) => void, topTab: Tab | undefined, toTop: () => void) {
+export function ReorderScrollView({ bottomInset = 0, topTab, children, onScroll, ...rest }: ScrollViewProps & {
+  bottomInset?: number; children: ReactNode;
+  /** Вкладка этого списка: повторное нажатие её значка внизу — прокрутка в начало */
+  topTab?: Tab;
+}) {
+  const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   useEffect(() => {
     if (!topTab) return;
-    return onScrollTop((t) => { if (t === topTab) toTop(); });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    return onScrollTop((t) => { if (t === topTab) scroll.current?.scrollTo({ y: 0, animated: true }); });
   }, [topTab]);
   const box = useRef<React.ComponentRef<typeof View>>(null);
   const off = useRef(0);
@@ -43,8 +41,6 @@ export function useScrollCtx(bottomInset: number, scrollTo: (y: number) => void,
   const view = useRef({ top: 0, h: 0 });
   const inset = useRef(bottomInset);
   inset.current = bottomInset;
-  const scrollToRef = useRef(scrollTo);
-  scrollToRef.current = scrollTo;
 
   const settleSubs = useRef(new Set<() => void>()).current;
   const posSubs = useRef(new Set<(off: number) => void>()).current;
@@ -53,7 +49,6 @@ export function useScrollCtx(bottomInset: number, scrollTo: (y: number) => void,
     if (settleTimer.current) clearTimeout(settleTimer.current);
     settleTimer.current = setTimeout(() => settleSubs.forEach((f) => f()), 150);
   };
-  useEffect(() => () => { if (settleTimer.current) clearTimeout(settleTimer.current); }, []);
 
   const ctx = useMemo<ReorderScrollCtx>(() => ({
     getOffset: () => off.current,
@@ -62,7 +57,7 @@ export function useScrollCtx(bottomInset: number, scrollTo: (y: number) => void,
       const next = Math.min(max, Math.max(0, off.current + delta));
       if (next !== off.current) {
         off.current = next;
-        scrollToRef.current(next);
+        scroll.current?.scrollTo({ y: next, animated: false });
       }
       return off.current;
     },
@@ -80,24 +75,6 @@ export function useScrollCtx(bottomInset: number, scrollTo: (y: number) => void,
       settleSoon();
     });
   };
-  const onOffset = (y: number) => { off.current = y; posSubs.forEach((f) => f(y)); settleSoon(); };
-  const onContentH = (h: number) => { contentH.current = h; settleSoon(); };
-
-  return { ctx, box, remeasure, onOffset, onContentH };
-}
-
-export function ReorderScrollView({ bottomInset = 0, topTab, children, onScroll, ...rest }: ScrollViewProps & {
-  bottomInset?: number; children: ReactNode;
-  /** Вкладка этого списка: повторное нажатие её значка внизу — прокрутка в начало */
-  topTab?: Tab;
-}) {
-  const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
-  const { ctx, box, remeasure, onOffset, onContentH } = useScrollCtx(
-    bottomInset,
-    (y) => scroll.current?.scrollTo({ y, animated: false }),
-    topTab,
-    () => scroll.current?.scrollTo({ y: 0, animated: true }),
-  );
 
   return (
     <Ctx.Provider value={ctx}>
@@ -105,8 +82,8 @@ export function ReorderScrollView({ bottomInset = 0, topTab, children, onScroll,
         <SwipeScrollView
           ref={scroll}
           scrollEventThrottle={16}
-          onScroll={(e) => { onOffset(e.nativeEvent.contentOffset.y); onScroll?.(e); }}
-          onContentSizeChange={(_, h) => onContentH(h)}
+          onScroll={(e) => { off.current = e.nativeEvent.contentOffset.y; posSubs.forEach((f) => f(off.current)); settleSoon(); onScroll?.(e); }}
+          onContentSizeChange={(_, h) => { contentH.current = h; settleSoon(); }}
           {...rest}
         >
           {children}

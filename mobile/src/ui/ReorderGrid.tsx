@@ -106,7 +106,7 @@ export function ReorderGrid<T>({ cols, items, keyOf, renderCell, onReorder }: Pr
     onReorder?.(next);
   };
 
-  // ── Автопрокрутка у края ──
+  // ── Автопрокрутка у края — как в ReorderList ──
   const sc = useReorderScroll();
   const lockPager = usePagerLock();
   const finger = useRef(0);
