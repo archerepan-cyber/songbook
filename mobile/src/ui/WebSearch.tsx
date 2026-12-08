@@ -4,7 +4,10 @@
 // ищет каждую песню и заполняет её аккордами и текстом.
 
 import { type ComponentType, type Ref, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Keyboard, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 import WebViewBase, { type WebViewMessageEvent, type WebViewNavigation } from 'react-native-webview';
 import type { IOSWebViewProps } from 'react-native-webview/lib/WebViewTypes';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -69,7 +72,7 @@ const NO_NAV: Nav = { url: '', back: false, fwd: false, loading: false };
  *  грузится следующая — после «Забрать и дальше» она появляется сразу. */
 type Slot = { key: number; qi: number; uri: string };
 
-/** Сайты с аккордами — в очереди из результатов Google сразу открывается первый такой. */
+/** Сайты с аккордами — из результатов Google сразу открывается первый такой (и в очереди, и в обычном поиске). */
 const CHORD_SITES = 'amdm\\.ru|mychords\\.net|ultimate-guitar\\.com|akkordbard|5lad\\.ru|pesnipodgitaru|guitarprofy|akkords\\.pro|gitaraclub|e-chords\\.com|chords-songs|holychords|akkordam\\.ru|muzland';
 const AUTO_OPEN_JS = `(function(){ try {
   var SITES = new RegExp('${CHORD_SITES}', 'i');
@@ -120,6 +123,12 @@ export function WebSearchHost() {
   const [nav, setNav] = useState<Nav>(NO_NAV);
   const autoDone = useRef(new Set<number>());           // окна, где первый результат уже открыт
   const [okKeys, setOkKeys] = useState<Record<number, boolean>>({}); // на странице есть песня
+
+  // ── Свайп от левого края вправо — обратно в приложение ──
+  const { width: winW } = useWindowDimensions();
+  const tx = useSharedValue(0);
+  useEffect(() => { if (r) tx.value = 0; }, [r, tx]);
+  const layerStyle = useAnimatedStyle(() => ({ transform: [{ translateX: tx.value }] }));
 
   const say = (m: string, ms = 2600) => {
     clearTimeout(msgTimer.current);
@@ -183,6 +192,7 @@ export function WebSearchHost() {
   const go = (text = input) => {
     if (!text.trim()) return;
     const u = toUrl(text);
+    autoDone.current.delete(slots[act].key); // новый запрос — снова сразу первый сайт с аккордами
     setSlots((ss) => ss.map((s, i) => (i === act ? { ...s, uri: u + (u === s.uri ? '#' : '') } : s)));
   };
 
@@ -236,7 +246,7 @@ export function WebSearchHost() {
     const w = webs[k].current;
     if (!w || !url || url === 'about:blank') return;
     if (isSearchPage(url)) {
-      if (r?.queue && !autoDone.current.has(slotKey)) {
+      if (!autoDone.current.has(slotKey)) {
         autoDone.current.add(slotKey);
         w.injectJavaScript(AUTO_OPEN_JS);
       }
@@ -297,6 +307,18 @@ export function WebSearchHost() {
     onTake?.(t);
   };
 
+  const edgePan = Gesture.Pan()
+    .activeOffsetX(12)
+    .failOffsetY([-20, 20])
+    .onUpdate((e) => { tx.value = Math.max(0, e.translationX); })
+    .onEnd((e) => {
+      if (tx.value > winW * 0.3 || e.velocityX > 800) {
+        tx.value = withTiming(winW, { duration: 180 }, (fin) => { if (fin) scheduleOnRN(close); });
+      } else {
+        tx.value = withSpring(0, { damping: 20, stiffness: 260 });
+      }
+    });
+
   if (!r) return null;
   const qn = order.length;
   const queueSong = r.queue && !done ? getSong(order[qi]) : undefined;
@@ -306,7 +328,7 @@ export function WebSearchHost() {
   return (
     // Не Modal: WebView внутри Modal на новой архитектуре молча роняет приложение.
     // Слой поверх всего приложения (над вкладками), выезжает снизу.
-    <View style={styles.layer}>
+    <Animated.View style={[styles.layer, layerStyle]}>
       <View style={[styles.root, { backgroundColor: theme.bg2, paddingTop: insets.top }]}>
         <View style={styles.top}>
           <View style={[styles.field, { backgroundColor: theme.bg3 }]}>
@@ -351,6 +373,10 @@ export function WebSearchHost() {
               />
             </View>
           ) : null)) : null}
+          {/* полоска у левого края: потянул вправо — браузер уезжает, обратно в приложение */}
+          <GestureDetector gesture={edgePan}>
+            <View style={styles.edge} />
+          </GestureDetector>
           {nav.loading ? <View style={styles.spin}><ActivityIndicator color={C.text3} /></View> : null}
           {msg ? <View style={styles.msgWrap} pointerEvents="none"><Text style={styles.msg}>{msg}</Text></View> : null}
           {done ? (
@@ -387,7 +413,7 @@ export function WebSearchHost() {
           ) : <View style={{ flex: 1 }} />}
         </View>
       </View>
-    </View>
+    </Animated.View>
   );
 }
 
@@ -406,6 +432,7 @@ const styles = themed(() => StyleSheet.create({
   queue: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingBottom: 8 },
   queueTxt: { flex: 1, color: C.text, fontSize: 15, fontWeight: '600' },
   skip: { color: C.accent, fontSize: 15, fontWeight: '600' },
+  edge: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 22, zIndex: 3 },
   slotOn: { opacity: 1, zIndex: 1 },
   slotOff: { opacity: 0, zIndex: 0 },
   doneWrap: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 5, padding: 24, justifyContent: 'center', gap: 12 },
