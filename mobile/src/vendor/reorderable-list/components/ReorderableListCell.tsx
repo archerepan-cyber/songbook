@@ -1,8 +1,9 @@
 // @ts-nocheck — копия библиотеки react-native-reorderable-list 0.18.3 (MIT), типы под старые версии RN/RNGH
-import React, {memo, useCallback, useMemo, useState} from 'react';
+import React, {memo, useCallback, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {CellRendererProps, LayoutChangeEvent} from 'react-native';
 
 import Animated, {
+  cancelAnimation,
   Easing,
   SharedValue,
   runOnJS,
@@ -77,6 +78,17 @@ export const ReorderableListCell = memo(
     // otherwise animations might stutter if multiple are triggered
     // (even in other cells, e.g. released item and reordering cells)
     const itemTranslateXY = useSharedValue(0);
+
+    // Правка: строка встала на новое место (номер сменился после перестановки) — убираем её сдвиг
+    const prevIndex = useRef(index);
+    useLayoutEffect(() => {
+      if (prevIndex.current === index) {
+        return;
+      }
+      prevIndex.current = index;
+      cancelAnimation(itemTranslateXY);
+      itemTranslateXY.value = 0;
+    }, [index, itemTranslateXY]);
 
     const isActiveCell = useDerivedValue(() => {
       const value = draggedIndex.value === index;

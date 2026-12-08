@@ -1154,7 +1154,10 @@ const ReorderableListCore = <T,>(
       <ReorderableListCell
         {...props}
         // forces remount with key change on reorder
-        key={createCellKey(cellKey)}
+        // Правка: строки после перестановки НЕ пересоздаются (раньше пересоздавались все сдвинутые —
+        // при переносе через весь список это все строки сразу с обложками и GIF, iPhone не хватало памяти).
+        // Сдвиги строк сбрасываются в самой строке, когда меняется её номер (ReorderableListCell).
+        key={cellKey}
         itemOffset={itemOffset}
         itemSize={itemSize}
         dragXY={dragXY}
