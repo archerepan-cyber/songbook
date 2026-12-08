@@ -911,7 +911,7 @@ const ReorderableListCore = <T,>(
   // выходило медленно и рывками. Здесь каждый кадр список сдвигается на немного,
   // и тем быстрее, чем ближе палец к краю.
   const contentSize = useSharedValue(0);
-  const autoscrollFrame = useFrameCallback((frame) => {
+  useFrameCallback((frame) => {
     'worklet';
     if (state.value !== ReorderableListState.AUTOSCROLL) {
       return;
@@ -951,16 +951,10 @@ const ReorderableListCore = <T,>(
       horizontalProp.value ? 0 : next,
       false,
     );
-  }, false);
-  // Кадровый счётчик работает только пока строку тащат
-  useAnimatedReaction(
-    () => state.value === ReorderableListState.AUTOSCROLL,
-    (on, prev) => {
-      if (on !== prev) {
-        runOnJS(autoscrollFrame.setActive)(on);
-      }
-    },
-  );
+  });
+  // Правка 2: счётчик кадров работает всегда (в покое сразу выходит). Включать/выключать его
+  // из «рабочего» потока нельзя — объект счётчика замораживался, старые копии не останавливались
+  // и копились с каждой перерисовкой списка (предупреждения [Worklets] isActive/callbackId).
 
   // flatlist scroll handler
   const handleScroll = useAnimatedScrollHandler(e => {
@@ -1154,10 +1148,7 @@ const ReorderableListCore = <T,>(
       <ReorderableListCell
         {...props}
         // forces remount with key change on reorder
-        // Правка: строки после перестановки НЕ пересоздаются (раньше пересоздавались все сдвинутые —
-        // при переносе через весь список это все строки сразу с обложками и GIF, iPhone не хватало памяти).
-        // Сдвиги строк сбрасываются в самой строке, когда меняется её номер (ReorderableListCell).
-        key={cellKey}
+        key={createCellKey(cellKey)}
         itemOffset={itemOffset}
         itemSize={itemSize}
         dragXY={dragXY}
