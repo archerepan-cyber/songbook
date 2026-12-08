@@ -215,8 +215,9 @@ export function reorderPlaylists(ids: string[]) {
 
 /** Меняет порядок части песен, остальные остаются на своих местах в общем репертуаре. */
 export function reorderSongs(ids: string[], playlistId: string | null) {
-  if (playlistId === FAV_ID) { set({ favs: ids }); return; }
   const idSet = new Set(ids);
+  // «Избранное»: при поиске переставляют только найденные — остальные сердечки остаются на своих местах
+  if (playlistId === FAV_ID) { let j = 0; set({ favs: state.favs.map((id) => (idSet.has(id) ? ids[j++] : id)) }); return; }
   const ordered = ids.map((id) => getSong(id)).filter(Boolean) as Song[];
   let k = 0;
   set({ songs: state.songs.map((s) => (idSet.has(s.id) ? ordered[k++] : s)) });

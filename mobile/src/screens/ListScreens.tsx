@@ -1,11 +1,11 @@
 // Экраны со списками: «Плейлисты», «Весь репертуар», песни одного плейлиста
 
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { isSwiping } from '../nav/swipe';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import type { Song } from '../types';
+import type { Playlist, Song } from '../types';
 import {
   getPlaylist, looseSongs, playlistSongs, reorderPlaylists, reorderSongs, reportShownSize, songPlaylist, useAppState, useSize,
 } from '../store/store';
@@ -13,7 +13,7 @@ import { getNav, goBack, openPlaylist, openSong } from '../nav/nav';
 import { openSheet } from '../sheets/sheets';
 import { AddButton, Empty, Header, IconBtn, SearchBar, SectionLabel } from '../ui/common';
 import { MarqueeScreenCtx, PlaylistRow, SongRow } from '../ui/Rows';
-import { ReorderList } from '../ui/ReorderList';
+import { VirtualList } from '../ui/VirtualList';
 import { ReorderGrid } from '../ui/ReorderGrid';
 import { ReorderScrollView } from '../ui/ReorderScroll';
 import { confirmDeletePlaylist, confirmDeleteSong, confirmUnfav, copyPlaylist, copyRepertoire } from '../ui/actions';
@@ -34,7 +34,6 @@ function useTabInset() {
   return insets.bottom + TAB_H;
 }
 
-/** Список песен с перетаскиванием. Общий для репертуара, плейлиста и «без плейлиста». */
 /**
  * Размер ярлыков для одного экрана. После переключения в «Настройках» все экраны
  * перестраиваются сразу, пока человек ещё на «Настройках» (иначе, перейдя на вкладку,
@@ -61,9 +60,18 @@ function useAppliedSize(delay: number) {
   return size;
 }
 
-function SongList({ songs, reorderKey, size }: { songs: Song[]; reorderKey: string | null | false; size: number }) {
+/** Переставить элемент from на место to — новый порядок id. */
+function moved(ids: string[], from: number, to: number) {
+  const next = [...ids];
+  const [x] = next.splice(from, 1);
+  next.splice(to, 0, x);
+  return next;
+}
+
+/** Строка песни. Общая для репертуара, плейлиста и «без плейлиста». */
+function useSongRow(reorderKey: string | null | false, size: number) {
   const s = useAppState();
-  const row = (song: Song, handle?: React.ReactNode) => (
+  return (song: Song, handle?: ReactNode) => (
     <SongRow
       song={song}
       pl={songPlaylist(s, song)}
@@ -76,8 +84,12 @@ function SongList({ songs, reorderKey, size }: { songs: Song[]; reorderKey: stri
       size={size}
     />
   );
-  // «Размер → Больше / Больше ×2»: ярлыки по два / по одному в ряд
-  if (size) return (
+}
+
+/** «Размер → Больше / Больше ×2»: ярлыки по два / по одному в ряд (внутри ReorderScrollView) */
+function SongGrid({ songs, reorderKey, size }: { songs: Song[]; reorderKey: string | null | false; size: number }) {
+  const row = useSongRow(reorderKey, size);
+  return (
     <ReorderGrid
       cols={size === 2 ? 1 : 2}
       items={songs}
@@ -86,18 +98,38 @@ function SongList({ songs, reorderKey, size }: { songs: Song[]; reorderKey: stri
       onReorder={reorderKey === false ? undefined : (ids) => reorderSongs(ids, reorderKey)}
     />
   );
-  if (reorderKey === false) return <View>{songs.map((x) => <View key={x.id}>{row(x)}</View>)}</View>;
+}
+
+/** Экран со списком песен: «Меньше» — только видимые строки, «Больше» — сетка. */
+function SongsBody({ songs, reorderKey, size, topTab, empty }: {
+  songs: Song[]; reorderKey: string | null; size: number; topTab?: 'rep'; empty: ReactNode;
+}) {
+  const tabInset = useTabInset();
+  const pad = useBottomPad(70);
+  const row = useSongRow(reorderKey, size);
+  if (size) return (
+    <ReorderScrollView topTab={topTab} bottomInset={tabInset} contentContainerStyle={{ paddingBottom: pad }} keyboardShouldPersistTaps="handled">
+      {songs.length ? <SongGrid songs={songs} reorderKey={reorderKey} size={size} /> : empty}
+    </ReorderScrollView>
+  );
   return (
-    <ReorderList
-      items={songs}
+    <VirtualList
+      data={songs}
       keyOf={(x) => x.id}
-      renderRow={(x, handle) => row(x, handle)}
-      onReorder={(ids) => reorderSongs(ids, reorderKey)}
+      renderItem={(x, handle) => row(x, handle)}
+      onReorder={(from, to) => reorderSongs(moved(songs.map((x) => x.id), from, to), reorderKey)}
+      bottomInset={tabInset}
+      topTab={topTab}
+      contentContainerStyle={{ paddingBottom: pad }}
+      ListEmptyComponent={<>{empty}</>}
     />
   );
 }
 
 // ── Плейлисты ──
+type PlItem = { k: 'pl'; pl: Playlist } | { k: 'none' } | { k: 'label' } | { k: 'song'; song: Song };
+const plKey = (x: PlItem) => (x.k === 'pl' ? 'p' + x.pl.id : x.k === 'song' ? 's' + x.song.id : x.k);
+
 export function PlaylistsScreen() {
   useTheme(); // перерисовать при смене палитры (экран обёрнут в memo)
   const s = useAppState();
@@ -110,42 +142,74 @@ export function PlaylistsScreen() {
     ? s.playlists.filter((p) => p.name.toLowerCase().includes(query) || (p.desc || '').toLowerCase().includes(query))
     : s.playlists;
   const loose = looseSongs(s);
+  const songRow = useSongRow(false, size);
 
-  return (
+  const cell = (pl: Playlist, handle?: ReactNode) => (
+    <PlaylistRow
+      pl={pl}
+      count={playlistSongs(s, pl).length}
+      onPress={() => openPlaylist(pl.id)}
+      onLongPress={() => openSheet({ kind: 'playlistForm', editId: pl.id })}
+      onCopy={() => copyPlaylist(pl.id)}
+      onDelete={() => confirmDeletePlaylist(pl.id)}
+      handle={handle}
+      size={size}
+    />
+  );
+  const header = (
+    <Header title="Плейлисты" right={<AddButton onPress={() => openSheet({ kind: 'addChoice' })} />}>
+      <SearchBar value={q} onChangeText={setQ} />
+    </Header>
+  );
+
+  // «Размер → Больше / Больше ×2»: ярлыки по два / по одному в ряд
+  if (size) return (
     <MarqueeScreenCtx.Provider value="pl">
     <View style={styles.root}>
-      <Header title="Плейлисты" right={<AddButton onPress={() => openSheet({ kind: 'addChoice' })} />}>
-        <SearchBar value={q} onChangeText={setQ} />
-      </Header>
+      {header}
       <ReorderScrollView topTab="pl" bottomInset={tabInset} contentContainerStyle={{ paddingBottom: pad }} keyboardShouldPersistTaps="handled">
-        {list.length ? (
-          (() => {
-            const cell = (pl: (typeof list)[number], handle?: React.ReactNode) => (
-              <PlaylistRow
-                pl={pl}
-                count={playlistSongs(s, pl).length}
-                onPress={() => openPlaylist(pl.id)}
-                onLongPress={() => openSheet({ kind: 'playlistForm', editId: pl.id })}
-                onCopy={() => copyPlaylist(pl.id)}
-                onDelete={() => confirmDeletePlaylist(pl.id)}
-                handle={handle}
-                size={size}
-              />
-            );
-            // «Размер → Больше / Больше ×2»: ярлыки по два / по одному в ряд
-            return size
-              ? <ReorderGrid cols={size === 2 ? 1 : 2} items={list} keyOf={(p) => p.id} onReorder={reorderPlaylists} renderCell={cell} />
-              : <ReorderList items={list} keyOf={(p) => p.id} onReorder={reorderPlaylists} renderRow={cell} />;
-          })()
-        ) : <Empty icon="📋" text="Нет плейлистов" />}
-
+        {list.length
+          ? <ReorderGrid cols={size === 2 ? 1 : 2} items={list} keyOf={(p) => p.id} onReorder={reorderPlaylists} renderCell={cell} />
+          : <Empty icon="📋" text="Нет плейлистов" />}
         {loose.length ? (
           <>
             <SectionLabel style={styles.section}>Песни без плейлиста</SectionLabel>
-            <SongList songs={loose} reorderKey={false} size={size} />
+            <SongGrid songs={loose} reorderKey={false} size={size} />
           </>
         ) : null}
       </ReorderScrollView>
+    </View>
+    </MarqueeScreenCtx.Provider>
+  );
+
+  // «Меньше»: плейлисты и песни без плейлиста — один общий список, рисуются только видимые строки.
+  // Тащить можно только плейлисты.
+  const items: PlItem[] = [
+    ...(list.length ? list.map((pl) => ({ k: 'pl' as const, pl })) : [{ k: 'none' as const }]),
+    ...(loose.length ? [{ k: 'label' as const }, ...loose.map((song) => ({ k: 'song' as const, song }))] : []),
+  ];
+  return (
+    <MarqueeScreenCtx.Provider value="pl">
+    <View style={styles.root}>
+      {header}
+      <VirtualList
+        data={items}
+        keyOf={plKey}
+        canDrag={(x) => x.k === 'pl'}
+        renderItem={(x, handle) =>
+          x.k === 'pl' ? cell(x.pl, handle)
+          : x.k === 'song' ? songRow(x.song)
+          : x.k === 'label' ? <SectionLabel style={styles.section}>Песни без плейлиста</SectionLabel>
+          : <Empty icon="📋" text="Нет плейлистов" />}
+        // Плейлист, брошенный среди песен, встаёт последним плейлистом
+        onReorder={(from, to) => {
+          if (from >= list.length) return;
+          reorderPlaylists(moved(list.map((p) => p.id), from, Math.min(to, list.length - 1)));
+        }}
+        bottomInset={tabInset}
+        topTab="pl"
+        contentContainerStyle={{ paddingBottom: pad }}
+      />
     </View>
     </MarqueeScreenCtx.Provider>
   );
@@ -157,8 +221,6 @@ export function RepertoireScreen() {
   const s = useAppState();
   const size = useAppliedSize(0);
   const [q, setQ] = useState('');
-  const tabInset = useTabInset();
-  const pad = useBottomPad(70);
   const query = q.toLowerCase().trim();
   const list = s.songs.filter((x) => matches(x, query));
 
@@ -168,9 +230,7 @@ export function RepertoireScreen() {
       <Header title="Весь репертуар" right={<IconBtn name="copy-outline" onPress={copyRepertoire} />}>
         <SearchBar value={q} onChangeText={setQ} />
       </Header>
-      <ReorderScrollView topTab="rep" bottomInset={tabInset} contentContainerStyle={{ paddingBottom: pad }} keyboardShouldPersistTaps="handled">
-        {list.length ? <SongList songs={list} reorderKey={null} size={size} /> : <Empty icon="🎵" text="Нет песен" />}
-      </ReorderScrollView>
+      <SongsBody songs={list} reorderKey={null} size={size} topTab="rep" empty={<Empty icon="🎵" text="Нет песен" />} />
     </View>
     </MarqueeScreenCtx.Provider>
   );
@@ -182,8 +242,6 @@ export function SongsScreen({ playlistId }: { playlistId: string }) {
   const s = useAppState();
   const size = useAppliedSize(0);
   const [q, setQ] = useState('');
-  const tabInset = useTabInset();
-  const pad = useBottomPad(70);
   const pl = getPlaylist(playlistId);
   // Плейлист исчез, пока открыт (сняли последнее сердечко в «Избранном») — назад к плейлистам
   useEffect(() => {
@@ -199,9 +257,7 @@ export function SongsScreen({ playlistId }: { playlistId: string }) {
       <Header title={pl?.name || 'Песни'} right={<AddButton onPress={() => openSheet({ kind: 'songForm', playlistId: pl?.id })} />}>
         <SearchBar value={q} onChangeText={setQ} />
       </Header>
-      <ReorderScrollView bottomInset={tabInset} contentContainerStyle={{ paddingBottom: pad }} keyboardShouldPersistTaps="handled">
-        {list.length ? <SongList songs={list} reorderKey={pl?.id ?? null} size={size} /> : <Empty icon="🎵" text="Нет песен. Нажмите Add!" />}
-      </ReorderScrollView>
+      <SongsBody songs={list} reorderKey={pl?.id ?? null} size={size} empty={<Empty icon="🎵" text="Нет песен. Нажмите Add!" />} />
     </View>
     </MarqueeScreenCtx.Provider>
   );
