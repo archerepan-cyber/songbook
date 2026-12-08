@@ -165,7 +165,10 @@ export const isFavPlaylist = (pl?: Playlist | null) => !!pl && pl.id === FAV_ID;
 
 export function playlistSongs(s: AppState, pl: Playlist | undefined): Song[] {
   if (!pl) return [];
-  if (pl.id === FAV_ID) return s.favs.map((id) => s.songs.find((x) => x.id === id)).filter(Boolean) as Song[];
+  if (pl.id === FAV_ID) {
+    const byId = new Map(s.songs.map((x) => [x.id, x]));
+    return s.favs.map((id) => byId.get(id)).filter(Boolean) as Song[];
+  }
   return s.songs.filter((x) => x.playlistId === pl.id);
 }
 export const looseSongs = (s: AppState) => s.songs.filter((x) => !x.playlistId);
@@ -250,7 +253,8 @@ export function reorderSongs(ids: string[], playlistId: string | null) {
   const idSet = new Set(ids);
   // «Избранное»: при поиске переставляют только найденные — остальные сердечки остаются на своих местах
   if (playlistId === FAV_ID) { let j = 0; set({ favs: state.favs.map((id) => (idSet.has(id) ? ids[j++] : id)) }); return; }
-  const ordered = ids.map((id) => getSong(id)).filter(Boolean) as Song[];
+  const byId = new Map(state.songs.map((x) => [x.id, x]));
+  const ordered = ids.map((id) => byId.get(id)).filter(Boolean) as Song[];
   let k = 0;
   set({ songs: state.songs.map((s) => (idSet.has(s.id) ? ordered[k++] : s)) });
 }

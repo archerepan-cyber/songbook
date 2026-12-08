@@ -137,7 +137,7 @@ export function VList<T>({
   const down = useSharedValue({ x: 0, y: 0, t: 0 });
 
   // ── Перетаскивание (обычный JavaScript) ──
-  const drag = useRef<{ index: number; startOff: number; t: number; absY: number; dropped: boolean } | null>(null);
+  const drag = useRef<{ index: number; startOff: number; t: number; absY: number; dropped: boolean; t0?: number } | null>(null);
   const [floating, setFloating] = useState<{ item: T; index: number } | null>(null);
   const raf = useRef<number | null>(null);
 
@@ -231,7 +231,9 @@ export function VList<T>({
     lockPager(false);
     const f = from.value, t = to.value;
     if (f >= 0 && t >= 0 && f !== t) {
+      const t0 = Date.now();
       onReorderRef.current?.(f, t); // новый порядок придёт сверху — тогда и уберём сдвиги
+      if (__DEV__) { g.t0 = t0; console.log(`[VList] перестановка ${f}→${t}: данные ${Date.now() - t0} мс`); }
       // Порядок не поменялся (например, плейлист бросили среди песен) — всё равно убрать
       setTimeout(() => { if (drag.current?.dropped) reset(); }, 300);
     } else reset();
@@ -247,6 +249,11 @@ export function VList<T>({
   // Новый порядок отрисован — убираем сдвиги и копию
   const sig = keys.join('|');
   useLayoutEffect(() => {
+    if (__DEV__ && drag.current?.t0) {
+      const t0 = drag.current.t0;
+      console.log(`[VList] новый порядок отрисован через ${Date.now() - t0} мс (${keys.length} строк)`);
+      setTimeout(() => console.log(`[VList] JavaScript освободился через ${Date.now() - t0} мс`), 0);
+    }
     if (drag.current?.dropped) reset();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sig]);
