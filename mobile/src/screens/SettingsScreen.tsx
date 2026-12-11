@@ -15,6 +15,7 @@ import { openSheet } from '../sheets/sheets';
 import { toast } from '../ui/Toast';
 import { hslToHex } from '../utils/misc';
 import { PICK_FAST, pickedImageUri } from '../utils/pickedImage';
+import { AccountSection } from '../ui/AccountSection';
 
 const PRESETS: [string, string][] = [
   ['#121212', 'Чёрный'], ['#B8A04B', 'Бежевый'], ['#BA7272', 'Розовый'], ['#3d2a1a', 'Cacao'],
@@ -67,6 +68,8 @@ export function SettingsScreen() {
     <View style={styles.root}>
       <Header title="Настройки" />
       <SwipeScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 16, paddingBottom: insets.bottom + TAB_H + 20 }}>
+        <AccountSection />
+
         <SectionLabel style={styles.label}>Размер</SectionLabel>
         <SizeToggle />
 

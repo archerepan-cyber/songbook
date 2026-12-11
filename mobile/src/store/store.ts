@@ -70,9 +70,22 @@ function favRule(st: AppState): AppState {
   return st;
 }
 
+// ── Облако: оно узнаёт о правках на этом устройстве и вносит чужие ──
+const changeSubs = new Set<() => void>();
+let applyingRemote = false;
+/** Подписка на правки, сделанные на этом устройстве (не из облака). */
+export function onLocalChange(f: () => void) { changeSubs.add(f); return () => { changeSubs.delete(f); }; }
+/** Данные из облака: меняют экран, но не считаются правкой (обратно в облако не уходят). */
+export function applyRemote(next: Partial<AppState>) {
+  applyingRemote = true;
+  try { set(next); } finally { applyingRemote = false; }
+  if (next.prefs) { sizeSubs.forEach((l) => l()); updateSizeBusy(); }
+}
+
 function set(next: Partial<AppState>, quiet = false) {
   state = favRule({ ...state, ...next });
   if (!quiet) emit();
+  if (!applyingRemote) changeSubs.forEach((f) => f());
   if (saveTimer) clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
     AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(state)).catch(() => {});
@@ -124,6 +137,10 @@ export async function loadState() {
   loaded = true;
   emit();
   setTimeout(refreshGifCopies, 1500);
+}
+/** Ждёт, пока данные прочитаются из памяти телефона. */
+export async function whenLoaded() {
+  while (!loaded) await new Promise((r) => setTimeout(r, 50));
 }
 
 // ── Чтение ──
