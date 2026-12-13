@@ -2,7 +2,7 @@
 // Появляется, пока человек не вошёл и не нажал «Продолжить без аккаунта»
 // (и снова — после выхода из аккаунта).
 
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { skipWelcome, useCloud } from '../services/cloud';
@@ -26,8 +26,8 @@ function WelcomeScreen() {
           keyboardShouldPersistTaps="handled"
         >
           <View style={styles.inner}>
-            <Text style={styles.logo}>🎸</Text>
-            <Text style={styles.title}>Мой репертуар</Text>
+            <Image source={require('../../assets/logo.jpg')} style={styles.logo} />
+            <Text style={styles.title}>MZC Repertoire</Text>
             <Text style={styles.sub}>
               Войдите, чтобы песни хранились в облаке: не потеряются, откроются на компьютере и планшете, и ими можно делиться с группой.
             </Text>
@@ -46,7 +46,7 @@ function WelcomeScreen() {
 const styles = themed(() => StyleSheet.create({
   wrap: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 24 },
   inner: { width: '100%', maxWidth: 420, alignSelf: 'center' },
-  logo: { fontSize: 56, textAlign: 'center', marginBottom: 8 },
+  logo: { width: 104, height: 104, borderRadius: 52, alignSelf: 'center', marginBottom: 14 },
   title: { color: C.text, fontSize: 30, fontWeight: '700', textAlign: 'center', marginBottom: 10 },
   sub: { color: C.text2, fontSize: 15, lineHeight: 21, textAlign: 'center', marginBottom: 24 },
   skip: { alignSelf: 'center', paddingVertical: 10, paddingHorizontal: 12, marginTop: 4 },
