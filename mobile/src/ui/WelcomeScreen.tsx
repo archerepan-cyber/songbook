@@ -3,12 +3,12 @@
 // (и снова — после выхода из аккаунта).
 
 import { useEffect, useRef } from 'react';
-import { Animated, Easing, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Animated, Easing, Image, ImageBackground, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { skipWelcome, useCloud } from '../services/cloud';
 import { LoginForm } from './LoginForm';
-import { C, themed, useTheme } from './theme';
+import { C, themed } from './theme';
 
 export function WelcomeHost() {
   const cloud = useCloud();
@@ -17,10 +17,10 @@ export function WelcomeHost() {
 }
 
 function WelcomeScreen() {
-  const theme = useTheme();
   const insets = useSafeAreaInsets();
   return (
-    <View style={[StyleSheet.absoluteFill, { backgroundColor: theme.bg }]}>
+    <View style={[StyleSheet.absoluteFill, { backgroundColor: NAVY }]}>
+      <StageBackground />
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView
           contentContainerStyle={[styles.wrap, { paddingTop: insets.top + 40, paddingBottom: insets.bottom + 24 }]}
@@ -40,6 +40,49 @@ function WelcomeScreen() {
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
+    </View>
+  );
+}
+
+// ── Фон в стиле плаката: тёмно-синий, крупное зерно, по нему гуляет оранжевый «прожектор» ──
+const NAVY = '#0e1036';
+
+function StageBackground() {
+  const { width: W, height: H } = useWindowDimensions();
+  const D = Math.max(W, H) * 1.1;              // размер пятна света
+  const x = useLoop(17000);
+  const y = useLoop(23000);
+  const p = useLoop(6000);                     // свет чуть «дышит»
+  const path = (v: Animated.Value, from: number, to: number) =>
+    v.interpolate({ inputRange: [0, 0.25, 0.5, 0.75, 1], outputRange: [from, to, (from + to) / 2, from * 0.6 + to * 0.4, from] });
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <Animated.Image
+        source={require('../../assets/spot.png')}
+        style={{
+          position: 'absolute', width: D, height: D, left: 0, top: 0,
+          opacity: p.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0.45, 0.7, 0.45] }),
+          transform: [
+            { translateX: path(x, -D * 0.55, W - D * 0.45) },
+            { translateY: path(y, H * 0.35 - D / 2, -D * 0.25) },
+          ],
+        }}
+      />
+      {/* второй, синий и слабее — чтобы фон не был плоским */}
+      <Animated.Image
+        source={require('../../assets/spot.png')}
+        style={{
+          position: 'absolute', width: D, height: D, left: 0, top: 0, tintColor: '#3b3fc4',
+          opacity: 0.35,
+          transform: [
+            { translateX: path(y, W - D * 0.4, -D * 0.6) },
+            { translateY: path(x, H - D * 0.45, H * 0.4 - D / 2) },
+          ],
+        }}
+      />
+      <ImageBackground source={require('../../assets/grain.png')} resizeMode="repeat" style={StyleSheet.absoluteFill} imageStyle={{ opacity: 0.9 }} />
+      {/* лёгкое затемнение — текст и кнопки читаются при любом положении света */}
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(8,8,30,0.25)' }]} />
     </View>
   );
 }
