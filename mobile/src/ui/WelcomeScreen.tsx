@@ -20,7 +20,7 @@ function WelcomeScreen() {
   const insets = useSafeAreaInsets();
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: NAVY }]}>
-      {BG_STYLE === 'lava' ? <LavaBackground /> : BG_STYLE === 'eq' ? <EqualizerBackground /> : <StageBackground />}
+      {BG_STYLE === 'cover' ? <CoverBackground /> : BG_STYLE === 'lava' ? <LavaBackground /> : BG_STYLE === 'eq' ? <EqualizerBackground /> : <StageBackground />}
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView
           contentContainerStyle={[styles.wrap, { paddingTop: insets.top + 40, paddingBottom: insets.bottom + 24 }]}
@@ -44,8 +44,33 @@ function WelcomeScreen() {
   );
 }
 
-// Какой фон у экрана входа: 'lava' — лава-лампа, 'eq' — эквалайзер, 'stage' — плакат с прожектором
-const BG_STYLE = 'lava' as 'lava' | 'eq' | 'stage';
+// Какой фон у экрана входа: 'cover' — размытое лого, 'lava' — лава-лампа, 'eq' — эквалайзер, 'stage' — плакат с прожектором
+const BG_STYLE = 'cover' as 'cover' | 'lava' | 'eq' | 'stage';
+
+// ── Фон «обложка альбома»: та же девушка во весь экран, сильно размытая и затемнённая, медленно наплывает ──
+function CoverBackground() {
+  const { width: W, height: H } = useWindowDimensions();
+  const D = Math.max(W, H) * 1.35;
+  const z = useLoop(26000);
+  const d = useLoop(34000);
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <Animated.Image
+        source={require('../../assets/logo.jpg')}
+        blurRadius={Platform.OS === 'web' ? 40 : 28}
+        style={{
+          position: 'absolute', width: D, height: D, left: W / 2 - D / 2, top: H / 2 - D / 2,
+          transform: [
+            { scale: z.interpolate({ inputRange: [0, 0.5, 1], outputRange: [1, 1.18, 1] }) },
+            { translateX: d.interpolate({ inputRange: [0, 0.25, 0.5, 0.75, 1], outputRange: [0, W * 0.05, 0, -W * 0.05, 0] }) },
+            { translateY: d.interpolate({ inputRange: [0, 0.25, 0.5, 0.75, 1], outputRange: [0, -H * 0.03, 0, H * 0.03, 0] }) },
+          ],
+        }}
+      />
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(6,6,20,0.55)' }]} />
+    </View>
+  );
+}
 
 // ── Фон «лава-лампа»: большие мягкие пятна синего и оранжевого медленно плавают и перетекают ──
 const BLOBS: { color?: string; size: number; dur: [number, number]; x: number[]; y: number[]; op: number }[] = [
