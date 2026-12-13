@@ -51,7 +51,7 @@ const BG_STYLE = 'vinyl' as 'vinyl' | 'cover' | 'lava' | 'eq' | 'stage';
 // ── Фон «винил»: большая пластинка с нашим лого на наклейке медленно крутится, выглядывая из-за края ──
 function VinylBackground() {
   const { width: W, height: H } = useWindowDimensions();
-  const D = Math.max(W * 0.95, H * 0.75);
+  const D = Math.min(Math.max(W * 0.95, H * 0.75), H * 1.05);  // на широком экране не больше высоты
   const spin = useLoop(9000);              // один оборот за 9 секунд — спокойно, не мельтешит
   const cx = W - D * 0.22;                 // центр пластинки — у правого нижнего угла
   const cy = H - D * 0.2;
@@ -69,7 +69,7 @@ function VinylBackground() {
       />
       {/* блик стоит на месте, а пластинка крутится под ним — так и выглядит настоящий винил */}
       <Image source={require('../../assets/vinyl-sheen.png')} style={{ position: 'absolute', width: D, height: D, left: cx - D / 2, top: cy - D / 2 }} />
-      <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(6,6,20,0.3)' }]} />
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(6,6,20,0.45)' }]} />
     </View>
   );
 }
