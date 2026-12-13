@@ -29,7 +29,7 @@ function WelcomeScreen() {
             <Image source={require('../../assets/logo.jpg')} style={styles.logo} />
             <Text style={styles.title}>MZC Repertoire</Text>
             <Text style={styles.sub}>
-              Войдите, чтобы песни хранились в облаке: не потеряются, откроются на компьютере и планшете, и ими можно делиться с группой.
+              Войдите, чтобы песни хранились в облаке: не потеряются, откроются на компьютере и планшете. А еще ими можно делиться с группой
             </Text>
             <LoginForm />
             <Pressable onPress={skipWelcome} style={styles.skip} hitSlop={10}>
