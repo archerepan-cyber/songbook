@@ -68,8 +68,6 @@ export function SettingsScreen() {
     <View style={styles.root}>
       <Header title="Настройки" />
       <SwipeScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 16, paddingBottom: insets.bottom + TAB_H + 20 }}>
-        <AccountSection />
-
         <SectionLabel style={styles.label}>Размер</SectionLabel>
         <SizeToggle />
 
@@ -143,6 +141,9 @@ export function SettingsScreen() {
           </Pressable>
         ) : null}
 
+        <View style={{ marginTop: 28 }}>
+          <AccountSection />
+        </View>
       </SwipeScrollView>
     </View>
   );
