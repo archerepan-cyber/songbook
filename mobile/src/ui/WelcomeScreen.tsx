@@ -2,7 +2,8 @@
 // Появляется, пока человек не вошёл и не нажал «Продолжить без аккаунта»
 // (и снова — после выхода из аккаунта).
 
-import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef } from 'react';
+import { Animated, Easing, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { skipWelcome, useCloud } from '../services/cloud';
@@ -26,7 +27,7 @@ function WelcomeScreen() {
           keyboardShouldPersistTaps="handled"
         >
           <View style={styles.inner}>
-            <Image source={require('../../assets/logo.jpg')} style={styles.logo} />
+            <AnimatedLogo />
             <Text style={styles.title}>MZC Repertoire</Text>
             <Text style={styles.sub}>
               Войдите, чтобы песни хранились в облаке: не потеряются, откроются на компьютере и планшете. А еще ими можно делиться с группой
@@ -43,10 +44,62 @@ function WelcomeScreen() {
   );
 }
 
+// ── Ожившее лого: девушка чуть покачивается в такт, от кружка расходятся волны света ──
+const LOGO = 104;
+const ORANGE = '#e8642c';
+const BLUE = '#3b3fc4';
+const native = Platform.OS !== 'web';
+
+function useLoop(duration: number, delay = 0) {
+  const v = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const a = Animated.loop(Animated.sequence([
+      Animated.delay(delay),
+      Animated.timing(v, { toValue: 1, duration, easing: Easing.linear, useNativeDriver: native }),
+      Animated.timing(v, { toValue: 0, duration: 0, useNativeDriver: native }),
+    ]));
+    a.start();
+    return () => a.stop();
+  }, [v, duration, delay]);
+  return v;
+}
+
+function AnimatedLogo() {
+  const sway = useLoop(4200);          // покачивание головой
+  const glow = useLoop(3000);          // мягкое свечение за кружком
+  const ring1 = useLoop(2600);         // волны «звука»
+  const ring2 = useLoop(2600, 1300);
+  const wave = (v: Animated.Value) => ({
+    opacity: v.interpolate({ inputRange: [0, 0.15, 1], outputRange: [0, 0.55, 0] }),
+    transform: [{ scale: v.interpolate({ inputRange: [0, 1], outputRange: [1, 1.75] }) }],
+  });
+  return (
+    <View style={styles.logoBox}>
+      <Animated.View style={[styles.glow, {
+        opacity: glow.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0.25, 0.5, 0.25] }),
+        transform: [{ scale: glow.interpolate({ inputRange: [0, 0.5, 1], outputRange: [1.25, 1.45, 1.25] }) }],
+      }]} />
+      <Animated.View style={[styles.ring, { borderColor: ORANGE }, wave(ring1)]} />
+      <Animated.View style={[styles.ring, { borderColor: BLUE }, wave(ring2)]} />
+      <Animated.View style={{
+        transform: [
+          { rotate: sway.interpolate({ inputRange: [0, 0.25, 0.5, 0.75, 1], outputRange: ['0deg', '3deg', '0deg', '-3deg', '0deg'] }) },
+          { scale: sway.interpolate({ inputRange: [0, 0.25, 0.5, 0.75, 1], outputRange: [1, 1.03, 1, 1.03, 1] }) },
+        ],
+      }}>
+        <Image source={require('../../assets/logo.jpg')} style={styles.logo} />
+      </Animated.View>
+    </View>
+  );
+}
+
 const styles = themed(() => StyleSheet.create({
   wrap: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 24 },
   inner: { width: '100%', maxWidth: 420, alignSelf: 'center' },
-  logo: { width: 104, height: 104, borderRadius: 52, alignSelf: 'center', marginBottom: 14 },
+  logoBox: { width: LOGO, height: LOGO, alignSelf: 'center', alignItems: 'center', justifyContent: 'center', marginTop: 20, marginBottom: 30 },
+  logo: { width: LOGO, height: LOGO, borderRadius: LOGO / 2 },
+  glow: { position: 'absolute', width: LOGO, height: LOGO, borderRadius: LOGO / 2, backgroundColor: BLUE },
+  ring: { position: 'absolute', width: LOGO, height: LOGO, borderRadius: LOGO / 2, borderWidth: 2 },
   title: { color: C.text, fontSize: 30, fontWeight: '700', textAlign: 'center', marginBottom: 10 },
   sub: { color: C.text2, fontSize: 15, lineHeight: 21, textAlign: 'center', marginBottom: 24 },
   skip: { alignSelf: 'center', paddingVertical: 10, paddingHorizontal: 12, marginTop: 4 },
