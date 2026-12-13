@@ -3,7 +3,7 @@
 // (и снова — после выхода из аккаунта).
 
 import { useEffect, useRef } from 'react';
-import { Animated, Easing, Image, ImageBackground, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Animated, Easing, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { skipWelcome, useCloud } from '../services/cloud';
@@ -80,7 +80,7 @@ function StageBackground() {
           ],
         }}
       />
-      <ImageBackground source={require('../../assets/grain.png')} resizeMode="repeat" style={StyleSheet.absoluteFill} imageStyle={{ opacity: 0.9 }} />
+      <Image source={require('../../assets/grain.png')} resizeMode="cover" style={[StyleSheet.absoluteFill, { width: '100%', height: '100%', opacity: 0.9 }]} />
       {/* лёгкое затемнение — текст и кнопки читаются при любом положении света */}
       <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(8,8,30,0.25)' }]} />
     </View>
