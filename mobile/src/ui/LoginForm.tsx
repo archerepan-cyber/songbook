@@ -3,6 +3,7 @@
 
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 
 import { signIn, signUp } from '../services/cloud';
 import { C, themed, useTheme } from './theme';
@@ -13,6 +14,7 @@ export function LoginForm() {
   const [pass, setPass] = useState('');
   const [busy, setBusy] = useState<'in' | 'up' | null>(null);
   const [err, setErr] = useState('');
+  const [show, setShow] = useState(false);
 
   const go = async (kind: 'in' | 'up') => {
     if (!email.includes('@')) { setErr('Введите почту'); return; }
@@ -38,14 +40,20 @@ export function LoginForm() {
         autoCapitalize="none" autoCorrect={false} keyboardType="email-address"
         textContentType="emailAddress" autoComplete="email"
       />
-      <TextInput
-        style={[styles.input, { backgroundColor: theme.bg3 }]}
-        placeholder="Пароль (от 6 символов)" placeholderTextColor={C.text3}
-        value={pass} onChangeText={setPass}
-        secureTextEntry autoCapitalize="none" autoCorrect={false}
-        textContentType="password" autoComplete="password"
-        onSubmitEditing={() => go('in')}
-      />
+      <View style={[styles.passWrap, { backgroundColor: theme.bg3 }]}>
+        <TextInput
+          style={styles.passInput}
+          placeholder="Пароль (от 6 символов)" placeholderTextColor={C.text3}
+          value={pass} onChangeText={setPass}
+          secureTextEntry={!show} autoCapitalize="none" autoCorrect={false}
+          textContentType="password" autoComplete="password"
+          onSubmitEditing={() => go('in')}
+        />
+        {/* Глазок: показать / скрыть пароль */}
+        <Pressable onPress={() => setShow((v) => !v)} hitSlop={10} style={styles.eye} accessibilityLabel={show ? 'Скрыть пароль' : 'Показать пароль'}>
+          <Ionicons name={show ? 'eye-off-outline' : 'eye-outline'} size={22} color={C.text3} />
+        </Pressable>
+      </View>
       {err ? <Text style={styles.err}>{err}</Text> : null}
       <View style={styles.row}>
         <Pressable style={[styles.btn, { backgroundColor: C.accent }]} onPress={() => go('in')} disabled={!!busy}>
@@ -61,6 +69,9 @@ export function LoginForm() {
 
 const styles = themed(() => StyleSheet.create({
   input: { borderRadius: 14, paddingHorizontal: 16, paddingVertical: 14, marginBottom: 10, color: C.text, fontSize: 16 },
+  passWrap: { flexDirection: 'row', alignItems: 'center', borderRadius: 14, marginBottom: 10 },
+  passInput: { flex: 1, paddingLeft: 16, paddingVertical: 14, color: C.text, fontSize: 16 },
+  eye: { paddingHorizontal: 14, paddingVertical: 10 },
   err: { color: C.red, fontSize: 13, marginBottom: 8, marginTop: 2 },
   row: { flexDirection: 'row', gap: 10, marginBottom: 14 },
   btn: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 48, borderRadius: 14, paddingHorizontal: 12 },
