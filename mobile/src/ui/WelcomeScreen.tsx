@@ -69,10 +69,8 @@ function CoverBackground() {
   );
 }
 
-// ── Ожившее лого: девушка чуть покачивается в такт, от кружка расходятся волны света ──
+// ── Ожившее лого: девушка чуть покачивается в такт музыке ──
 const LOGO = 104;
-const ORANGE = '#e8642c';
-const BLUE = '#3b3fc4';
 const native = Platform.OS !== 'web';
 
 function useLoop(duration: number, delay = 0) {
@@ -91,21 +89,8 @@ function useLoop(duration: number, delay = 0) {
 
 function AnimatedLogo() {
   const sway = useLoop(4200);          // покачивание головой
-  const glow = useLoop(3000);          // мягкое свечение за кружком
-  const ring1 = useLoop(2600);         // волны «звука»
-  const ring2 = useLoop(2600, 1300);
-  const wave = (v: Animated.Value) => ({
-    opacity: v.interpolate({ inputRange: [0, 0.15, 1], outputRange: [0, 0.55, 0] }),
-    transform: [{ scale: v.interpolate({ inputRange: [0, 1], outputRange: [1, 1.75] }) }],
-  });
   return (
     <View style={styles.logoBox}>
-      <Animated.View style={[styles.glow, {
-        opacity: glow.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0.25, 0.5, 0.25] }),
-        transform: [{ scale: glow.interpolate({ inputRange: [0, 0.5, 1], outputRange: [1.25, 1.45, 1.25] }) }],
-      }]} />
-      <Animated.View style={[styles.ring, { borderColor: ORANGE }, wave(ring1)]} />
-      <Animated.View style={[styles.ring, { borderColor: BLUE }, wave(ring2)]} />
       <Animated.View style={{
         transform: [
           { rotate: sway.interpolate({ inputRange: [0, 0.25, 0.5, 0.75, 1], outputRange: ['0deg', '3deg', '0deg', '-3deg', '0deg'] }) },
@@ -123,8 +108,6 @@ const styles = themed(() => StyleSheet.create({
   inner: { width: '100%', maxWidth: 420, alignSelf: 'center' },
   logoBox: { width: LOGO, height: LOGO, alignSelf: 'center', alignItems: 'center', justifyContent: 'center', marginTop: 20, marginBottom: 30 },
   logo: { width: LOGO, height: LOGO, borderRadius: LOGO / 2 },
-  glow: { position: 'absolute', width: LOGO, height: LOGO, borderRadius: LOGO / 2, backgroundColor: BLUE },
-  ring: { position: 'absolute', width: LOGO, height: LOGO, borderRadius: LOGO / 2, borderWidth: 2 },
   title: { color: C.text, fontSize: 30, fontWeight: '700', textAlign: 'center', marginBottom: 10 },
   sub: { color: C.text2, fontSize: 15, lineHeight: 21, textAlign: 'center', marginBottom: 24 },
   skip: { alignSelf: 'center', paddingVertical: 10, paddingHorizontal: 12, marginTop: 4 },
