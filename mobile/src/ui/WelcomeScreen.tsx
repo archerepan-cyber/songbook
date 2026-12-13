@@ -20,7 +20,7 @@ function WelcomeScreen() {
   const insets = useSafeAreaInsets();
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: NAVY }]}>
-      {BG_STYLE === 'cover' ? <CoverBackground /> : BG_STYLE === 'lava' ? <LavaBackground /> : BG_STYLE === 'eq' ? <EqualizerBackground /> : <StageBackground />}
+      {BG_STYLE === 'vinyl' ? <VinylBackground /> : BG_STYLE === 'cover' ? <CoverBackground /> : BG_STYLE === 'lava' ? <LavaBackground /> : BG_STYLE === 'eq' ? <EqualizerBackground /> : <StageBackground />}
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView
           contentContainerStyle={[styles.wrap, { paddingTop: insets.top + 40, paddingBottom: insets.bottom + 24 }]}
@@ -44,8 +44,35 @@ function WelcomeScreen() {
   );
 }
 
-// Какой фон у экрана входа: 'cover' — размытое лого, 'lava' — лава-лампа, 'eq' — эквалайзер, 'stage' — плакат с прожектором
-const BG_STYLE = 'cover' as 'cover' | 'lava' | 'eq' | 'stage';
+// Какой фон у экрана входа: 'vinyl' — пластинка, 'cover' — размытое лого, 'lava' — лава-лампа,
+// 'eq' — эквалайзер, 'stage' — плакат с прожектором
+const BG_STYLE = 'vinyl' as 'vinyl' | 'cover' | 'lava' | 'eq' | 'stage';
+
+// ── Фон «винил»: большая пластинка с нашим лого на наклейке медленно крутится, выглядывая из-за края ──
+function VinylBackground() {
+  const { width: W, height: H } = useWindowDimensions();
+  const D = Math.max(W * 0.95, H * 0.75);
+  const spin = useLoop(9000);              // один оборот за 9 секунд — спокойно, не мельтешит
+  const cx = W - D * 0.22;                 // центр пластинки — у правого нижнего угла
+  const cy = H - D * 0.2;
+  const G = D * 1.5;
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      {/* мягкий свет вокруг пластинки, как от лампы над проигрывателем */}
+      <Image source={require('../../assets/spot.png')} style={{ position: 'absolute', width: G, height: G, left: cx - G / 2, top: cy - G / 2, tintColor: '#3b3fc4', opacity: 0.5 }} />
+      <Animated.Image
+        source={require('../../assets/vinyl.png')}
+        style={{
+          position: 'absolute', width: D, height: D, left: cx - D / 2, top: cy - D / 2,
+          transform: [{ rotate: spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }) }],
+        }}
+      />
+      {/* блик стоит на месте, а пластинка крутится под ним — так и выглядит настоящий винил */}
+      <Image source={require('../../assets/vinyl-sheen.png')} style={{ position: 'absolute', width: D, height: D, left: cx - D / 2, top: cy - D / 2 }} />
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(6,6,20,0.3)' }]} />
+    </View>
+  );
+}
 
 // ── Фон «обложка альбома»: та же девушка во весь экран, сильно размытая и затемнённая, медленно наплывает ──
 function CoverBackground() {
