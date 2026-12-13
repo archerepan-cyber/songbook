@@ -9,6 +9,7 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { loadState, useLoaded, usePrefs } from './src/store/store';
 import { initCloud } from './src/services/cloud';
+import { WelcomeHost } from './src/ui/WelcomeScreen';
 import { PagerLockCtx, markSwipe, useSwipeEditing } from './src/nav/swipe';
 import { TABS, canGoBack, getNav, goBack, openTab, tabOf, useNav, type Tab } from './src/nav/nav';
 import { C, TAB_H, ThemeContext, applyTheme, useTheme } from './src/ui/theme';
@@ -77,6 +78,7 @@ function Root() {
       <SheetHost />
       <WebSearchHost />
       <ToastHost />
+      <WelcomeHost />
     </>
   );
 

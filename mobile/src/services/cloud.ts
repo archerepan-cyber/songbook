@@ -30,12 +30,15 @@ export const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
 
 // ── Состояние облака для экрана «Настройки» ──
 export type CloudStatus = {
+  ready: boolean;                       // уже проверили, вошёл ли человек
+  welcomeSkipped: boolean;              // нажал «Продолжить без аккаунта»
   email: string | null;
   state: 'off' | 'syncing' | 'ok' | 'offline' | 'error';
   lastSync: number | null;
   error?: string;
 };
-let status: CloudStatus = { email: null, state: 'off', lastSync: null };
+let status: CloudStatus = { ready: false, welcomeSkipped: false, email: null, state: 'off', lastSync: null };
+const WELCOME_KEY = 'songbook_welcome_skipped';
 const statusSubs = new Set<() => void>();
 function setStatus(p: Partial<CloudStatus>) {
   status = { ...status, ...p };
@@ -494,7 +497,9 @@ export async function initCloud() {
   prev = getState();
   onLocalChange(noteLocalChange);
 
+  try { setStatus({ welcomeSkipped: (await AsyncStorage.getItem(WELCOME_KEY)) === '1' }); } catch {}
   const { data } = await supabase.auth.getSession();
+  setStatus({ ready: true });
   if (data.session) await startForSession(data.session);
 
   supabase.auth.onAuthStateChange((event, session) => {
@@ -543,7 +548,23 @@ export async function signOut() {
   saveMeta();
   applyRemote({ songs: DEFAULT_STATE.songs, playlists: DEFAULT_STATE.playlists, favs: [], favColors: {}, history: [] });
   prev = getState();
-  setStatus({ email: null, state: 'off', lastSync: null, error: undefined });
+  setStatus({ email: null, state: 'off', lastSync: null, error: undefined, welcomeSkipped: false });
+  AsyncStorage.removeItem(WELCOME_KEY).catch(() => {});
+}
+
+/** «Продолжить без аккаунта» на экране приветствия. */
+export function skipWelcome() {
+  setStatus({ welcomeSkipped: true });
+  AsyncStorage.setItem(WELCOME_KEY, '1').catch(() => {});
+}
+
+/** Удалить аккаунт навсегда: личный репертуар в облаке и созданные группы удаляются. */
+export async function deleteAccount() {
+  if (channel) { supabase.removeChannel(channel); channel = null; }
+  const { error } = await supabase.rpc('delete_my_account');
+  if (error) throw new Error(/network|fetch/i.test(error.message) ? 'Нет интернета' : error.message);
+  meta.userId = null; // отправлять уже некуда
+  await signOut();
 }
 
 /** Синхронизировать сейчас (кнопка). */
