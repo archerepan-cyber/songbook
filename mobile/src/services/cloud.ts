@@ -561,6 +561,14 @@ export function skipWelcome() {
 /** Удалить аккаунт навсегда: личный репертуар в облаке и созданные группы удаляются. */
 export async function deleteAccount() {
   if (channel) { supabase.removeChannel(channel); channel = null; }
+  // Картинки: папка с фоном (id человека) и папка личного репертуара
+  for (const folder of [meta.userId, meta.spaceId]) {
+    if (!folder) continue;
+    try {
+      const { data } = await supabase.storage.from(BUCKET).list(folder, { limit: 1000 });
+      if (data?.length) await supabase.storage.from(BUCKET).remove(data.map((f) => `${folder}/${f.name}`));
+    } catch {}
+  }
   const { error } = await supabase.rpc('delete_my_account');
   if (error) throw new Error(/network|fetch/i.test(error.message) ? 'Нет интернета' : error.message);
   meta.userId = null; // отправлять уже некуда
