@@ -20,7 +20,7 @@ function WelcomeScreen() {
   const insets = useSafeAreaInsets();
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: NAVY }]}>
-      {BG_STYLE === 'eq' ? <EqualizerBackground /> : <StageBackground />}
+      {BG_STYLE === 'lava' ? <LavaBackground /> : BG_STYLE === 'eq' ? <EqualizerBackground /> : <StageBackground />}
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView
           contentContainerStyle={[styles.wrap, { paddingTop: insets.top + 40, paddingBottom: insets.bottom + 24 }]}
@@ -44,8 +44,48 @@ function WelcomeScreen() {
   );
 }
 
-// Какой фон у экрана входа: 'eq' — эквалайзер, 'stage' — плакат с прожектором
-const BG_STYLE: 'eq' | 'stage' = 'eq';
+// Какой фон у экрана входа: 'lava' — лава-лампа, 'eq' — эквалайзер, 'stage' — плакат с прожектором
+const BG_STYLE = 'lava' as 'lava' | 'eq' | 'stage';
+
+// ── Фон «лава-лампа»: большие мягкие пятна синего и оранжевого медленно плавают и перетекают ──
+const BLOBS: { color?: string; size: number; dur: [number, number]; x: number[]; y: number[]; op: number }[] = [
+  { size: 1.0, dur: [19000, 26000], x: [-0.35, 0.25, 0.05, -0.2], y: [-0.25, 0.05, 0.3, -0.05], op: 0.75 },               // оранжевое
+  { color: '#3b3fc4', size: 1.15, dur: [23000, 17000], x: [0.4, -0.1, 0.2, 0.55], y: [0.45, 0.2, -0.15, 0.3], op: 0.85 }, // синее
+  { color: '#7a2fb0', size: 0.8, dur: [27000, 21000], x: [0.1, 0.5, -0.25, 0.0], y: [0.7, 0.4, 0.55, 0.85], op: 0.5 },    // фиолетовое
+  { color: '#ff8a3d', size: 0.55, dur: [15000, 29000], x: [0.6, 0.15, 0.45, 0.7], y: [-0.1, 0.25, 0.5, 0.15], op: 0.45 },  // светло-оранжевое
+];
+
+function Blob({ b, W, H }: { b: (typeof BLOBS)[number]; W: number; H: number }) {
+  const D = Math.max(W, H) * b.size;
+  const tx = useLoop(b.dur[0]);
+  const ty = useLoop(b.dur[1]);
+  const pts = (arr: number[], len: number) => [...arr, arr[0]].map((k) => k * len);
+  const inR = [0, 0.25, 0.5, 0.75, 1];
+  return (
+    <Animated.Image
+      source={require('../../assets/spot.png')}
+      style={{
+        position: 'absolute', left: 0, top: 0, width: D, height: D, opacity: b.op,
+        ...(b.color ? { tintColor: b.color } : {}),
+        transform: [
+          { translateX: tx.interpolate({ inputRange: inR, outputRange: pts(b.x, W).map((x) => x - D / 2 + W / 2) }) },
+          { translateY: ty.interpolate({ inputRange: inR, outputRange: pts(b.y, H).map((y) => y - D / 2 + H * 0.15) }) },
+          { scale: tx.interpolate({ inputRange: [0, 0.5, 1], outputRange: [1, 1.2, 1] }) },
+        ],
+      }}
+    />
+  );
+}
+
+function LavaBackground() {
+  const { width: W, height: H } = useWindowDimensions();
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      {BLOBS.map((b, i) => <Blob key={i} b={b} W={W} H={H} />)}
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(6,6,22,0.35)' }]} />
+    </View>
+  );
+}
 
 // ── Фон-эквалайзер: внизу прыгают полоски, будто играет музыка; сверху мягкое синее свечение ──
 function EqBar({ i, n, maxH }: { i: number; n: number; maxH: number }) {
@@ -99,7 +139,7 @@ function EqualizerBackground() {
 }
 
 // ── Фон в стиле плаката: тёмно-синий, крупное зерно, по нему гуляет оранжевый «прожектор» ──
-const NAVY = BG_STYLE === 'eq' ? '#0a0a1c' : '#0e1036';
+const NAVY = BG_STYLE === 'stage' ? '#0e1036' : '#0a0a1c';
 
 function StageBackground() {
   const { width: W, height: H } = useWindowDimensions();
