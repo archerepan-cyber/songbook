@@ -529,6 +529,11 @@ export async function initCloud() {
 }
 
 function niceAuthError(msg: string) {
+  const wait = /after (\d+) seconds?/i.exec(msg);
+  if (wait) return `Подождите ${wait[1]} сек. и попробуйте снова`;
+  if (/expired|invalid.*(otp|token)|token.*(expired|invalid)/i.test(msg)) return 'Неверный или устаревший код';
+  if (/rate limit/i.test(msg)) return 'Слишком много попыток — попробуйте чуть позже';
+  if (/same.*password|different from the old/i.test(msg)) return 'Новый пароль должен отличаться от старого';
   if (/invalid login credentials/i.test(msg)) return 'Неверная почта или пароль';
   if (/already registered|already exists/i.test(msg)) return 'Такой аккаунт уже есть — нажмите «Войти»';
   if (/password should be at least|weak password/i.test(msg)) return 'Пароль слишком короткий (нужно от 6 символов)';
@@ -548,6 +553,31 @@ export async function signUp(email: string, password: string) {
   if (error) throw new Error(niceAuthError(error.message));
   if (!data.session) throw new Error('Аккаунт создан — теперь нажмите «Войти»');
   await startForSession(data.session);
+}
+
+/** Вход по коду из письма: шаг 1 — прислать код (новому человеку аккаунт создастся сам). */
+export async function sendLoginCode(email: string) {
+  const { error } = await supabase.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: true } });
+  if (error) throw new Error(niceAuthError(error.message));
+}
+/** Вход по коду из письма: шаг 2 — проверить код. */
+export async function verifyLoginCode(email: string, code: string) {
+  const { data, error } = await supabase.auth.verifyOtp({ email: email.trim(), token: code.trim(), type: 'email' });
+  if (error) throw new Error(niceAuthError(error.message));
+  if (data.session) await startForSession(data.session);
+}
+/** «Забыл пароль»: шаг 1 — прислать код. */
+export async function sendResetCode(email: string) {
+  const { error } = await supabase.auth.resetPasswordForEmail(email.trim());
+  if (error) throw new Error(niceAuthError(error.message));
+}
+/** «Забыл пароль»: шаг 2 — код + новый пароль; после этого человек сразу вошёл. */
+export async function resetPassword(email: string, code: string, newPassword: string) {
+  const { data, error } = await supabase.auth.verifyOtp({ email: email.trim(), token: code.trim(), type: 'recovery' });
+  if (error) throw new Error(niceAuthError(error.message));
+  const upd = await supabase.auth.updateUser({ password: newPassword });
+  if (upd.error) throw new Error(niceAuthError(upd.error.message));
+  if (data.session) await startForSession(data.session);
 }
 
 /** Выход: песни остаются в облаке, с этого устройства убираются. */
