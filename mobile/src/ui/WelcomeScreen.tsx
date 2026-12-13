@@ -20,7 +20,7 @@ function WelcomeScreen() {
   const insets = useSafeAreaInsets();
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: NAVY }]}>
-      <StageBackground />
+      {BG_STYLE === 'eq' ? <EqualizerBackground /> : <StageBackground />}
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView
           contentContainerStyle={[styles.wrap, { paddingTop: insets.top + 40, paddingBottom: insets.bottom + 24 }]}
@@ -44,8 +44,62 @@ function WelcomeScreen() {
   );
 }
 
+// Какой фон у экрана входа: 'eq' — эквалайзер, 'stage' — плакат с прожектором
+const BG_STYLE: 'eq' | 'stage' = 'eq';
+
+// ── Фон-эквалайзер: внизу прыгают полоски, будто играет музыка; сверху мягкое синее свечение ──
+function EqBar({ i, n, maxH }: { i: number; n: number; maxH: number }) {
+  const v = useRef(new Animated.Value(0.2)).current;
+  useEffect(() => {
+    // У каждой полоски свой «ритм»: случайные высоты и скорость
+    const steps = Array.from({ length: 6 }, () => {
+      const centre = 1 - Math.abs(i / (n - 1) - 0.5) * 1.1;          // в середине выше
+      return Animated.timing(v, {
+        toValue: 0.12 + Math.random() * 0.88 * centre,
+        duration: 260 + Math.random() * 420,
+        easing: Easing.inOut(Easing.quad),
+        useNativeDriver: native,
+      });
+    });
+    const a = Animated.loop(Animated.sequence(steps));
+    a.start();
+    return () => a.stop();
+  }, [v, i, n]);
+  const t = i / Math.max(1, n - 1);
+  // цвет плавно от оранжевого (слева) к синему (справа)
+  const mixc = (a: number, b: number) => Math.round(a + (b - a) * t);
+  const color = `rgb(${mixc(232, 59)},${mixc(100, 63)},${mixc(44, 196)})`;
+  return (
+    <Animated.View
+      style={{
+        flex: 1, height: maxH, marginHorizontal: 2, borderTopLeftRadius: 4, borderTopRightRadius: 4,
+        backgroundColor: color, opacity: 0.55, transformOrigin: 'bottom',
+        transform: [{ scaleY: v }],
+      }}
+    />
+  );
+}
+
+function EqualizerBackground() {
+  const { width: W, height: H } = useWindowDimensions();
+  const n = Math.max(16, Math.min(48, Math.round(W / 22)));
+  const maxH = H * 0.32;
+  const D = Math.max(W, H) * 1.1;
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <Image source={require('../../assets/spot.png')} style={{ position: 'absolute', width: D, height: D, left: W / 2 - D / 2, top: -D * 0.55, tintColor: '#3b3fc4', opacity: 0.45 }} />
+      <Image source={require('../../assets/spot.png')} style={{ position: 'absolute', width: D, height: D * 0.6, left: W / 2 - D / 2, top: H - D * 0.32, opacity: 0.3 }} />
+      <View style={[styles.eqRow, { height: maxH }]}>
+        {Array.from({ length: n }, (_, i) => <EqBar key={i} i={i} n={n} maxH={maxH} />)}
+      </View>
+      {/* затемнение поверх полосок — кнопки и текст читаются */}
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(5,5,20,0.3)' }]} />
+    </View>
+  );
+}
+
 // ── Фон в стиле плаката: тёмно-синий, крупное зерно, по нему гуляет оранжевый «прожектор» ──
-const NAVY = '#0e1036';
+const NAVY = BG_STYLE === 'eq' ? '#0a0a1c' : '#0e1036';
 
 function StageBackground() {
   const { width: W, height: H } = useWindowDimensions();
@@ -139,6 +193,7 @@ function AnimatedLogo() {
 const styles = themed(() => StyleSheet.create({
   wrap: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 24 },
   inner: { width: '100%', maxWidth: 420, alignSelf: 'center' },
+  eqRow: { position: 'absolute', left: 6, right: 6, bottom: 0, flexDirection: 'row', alignItems: 'flex-end' },
   logoBox: { width: LOGO, height: LOGO, alignSelf: 'center', alignItems: 'center', justifyContent: 'center', marginTop: 20, marginBottom: 30 },
   logo: { width: LOGO, height: LOGO, borderRadius: LOGO / 2 },
   glow: { position: 'absolute', width: LOGO, height: LOGO, borderRadius: LOGO / 2, backgroundColor: BLUE },
