@@ -51,7 +51,7 @@ function useLiveTab() {
 }
 
 export default function App() {
-  useEffect(() => { loadState(); initCloud(); }, []);
+  useEffect(() => { loadState(); initCloud().catch((e) => console.warn('[cloud] init', e)); }, []);
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: C.bg }}>
       <SafeAreaProvider>

@@ -485,6 +485,7 @@ let started = false;
 export async function initCloud() {
   if (started) return;
   started = true;
+  console.log('[cloud] init');
   await whenLoaded();
   try {
     const raw = await AsyncStorage.getItem(META_KEY);
@@ -498,9 +499,21 @@ export async function initCloud() {
   onLocalChange(noteLocalChange);
 
   try { setStatus({ welcomeSkipped: (await AsyncStorage.getItem(WELCOME_KEY)) === '1' }); } catch {}
-  const { data } = await supabase.auth.getSession();
+  // Проверка «вошёл ли человек» не должна держать экран: ждём её не дольше 3 секунд
+  let session: Session | null = null;
+  try {
+    const res = await Promise.race([
+      supabase.auth.getSession(),
+      new Promise<null>((r) => setTimeout(() => r(null), 3000)),
+    ]);
+    if (res === null) console.warn('[cloud] getSession: нет ответа за 3 с');
+    else session = res.data.session;
+  } catch (e) {
+    console.warn('[cloud] getSession', e);
+  }
   setStatus({ ready: true });
-  if (data.session) await startForSession(data.session);
+  console.log('[cloud] ready, session:', !!session, 'skipped:', status.welcomeSkipped);
+  if (session) await startForSession(session).catch((e) => console.warn('[cloud] start', e));
 
   supabase.auth.onAuthStateChange((event, session) => {
     if (event === 'TOKEN_REFRESHED' && session) supabase.realtime.setAuth(session.access_token);
