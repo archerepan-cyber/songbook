@@ -1,16 +1,16 @@
-// Форма входа — одна и та же на экране приветствия и в «Настройках». Три режима:
+// Форма входа — одна и та же на экране приветствия и в «Настройках». Два режима:
 //  • пароль: почта + пароль → «Войти» / «Создать аккаунт»;
-//  • код: почта → письмо с кодом → ввести код (без пароля; новому человеку аккаунт создастся сам);
 //  • забыл пароль: почта → письмо с кодом → код + новый пароль.
+// (Вход по коду без пароля готов в cloud.ts — sendLoginCode/verifyLoginCode — но на экран не выведен.)
 
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
-import { resetPassword, sendLoginCode, sendResetCode, signIn, signUp, verifyLoginCode } from '../services/cloud';
+import { resetPassword, sendResetCode, signIn, signUp } from '../services/cloud';
 import { C, themed, useTheme } from './theme';
 
-type Mode = 'password' | 'code' | 'reset';
+type Mode = 'password' | 'reset';
 
 export function LoginForm() {
   const theme = useTheme();
@@ -38,7 +38,7 @@ export function LoginForm() {
   const sendCode = () => {
     if (!needEmail()) return;
     run('send', async () => {
-      await (mode === 'reset' ? sendResetCode(email) : sendLoginCode(email));
+      await sendResetCode(email);
       setCodeSent(true);
       setNote(`Отправили код на ${email.trim()}. Если письма нет — загляните в «Спам».`);
     });
@@ -96,25 +96,6 @@ export function LoginForm() {
     </>
   );
 
-  // ── Вход по коду ──
-  if (mode === 'code') {
-    return (
-      <View>
-        <Text style={styles.hint}>Без пароля: пришлём на почту код из цифр. Если аккаунта ещё нет — он создастся.</Text>
-        {emailInput}
-        {codeSent ? codeInput : null}
-        {messages}
-        {codeSent
-          ? mainBtn('verify', 'Войти', () => { if (needCode()) run('verify', () => verifyLoginCode(email, code)); })
-          : mainBtn('send', 'Прислать код', sendCode)}
-        <View style={styles.links}>
-          {codeSent ? link('Прислать ещё раз', sendCode) : null}
-          {link('Войти с паролем', () => switchMode('password'))}
-        </View>
-      </View>
-    );
-  }
-
   // ── Забыл пароль ──
   if (mode === 'reset') {
     return (
@@ -156,7 +137,6 @@ export function LoginForm() {
         </Pressable>
       </View>
       <View style={styles.links}>
-        {link('Войти по коду из письма', () => switchMode('code'))}
         {link('Забыли пароль?', () => switchMode('reset'))}
       </View>
     </View>
@@ -176,7 +156,7 @@ const styles = themed(() => StyleSheet.create({
   btn: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 48, borderRadius: 14, paddingHorizontal: 12 },
   full: { flex: 0, marginBottom: 6 },
   btnTxt: { fontSize: 15, textAlign: 'center' },
-  links: { flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 10, marginTop: 4 },
+  links: { flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10, marginTop: 4 },
   link: { paddingVertical: 6 },
   linkTxt: { color: C.accent, fontSize: 14 },
 }));
