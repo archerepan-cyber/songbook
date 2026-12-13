@@ -38,7 +38,7 @@ export type CloudStatus = {
   error?: string;
 };
 let status: CloudStatus = { ready: false, welcomeSkipped: false, email: null, state: 'off', lastSync: null };
-const WELCOME_KEY = 'songbook_welcome_skipped';
+const WELCOME_KEY = 'songbook_welcome_skipped_v2';
 const statusSubs = new Set<() => void>();
 function setStatus(p: Partial<CloudStatus>) {
   status = { ...status, ...p };
